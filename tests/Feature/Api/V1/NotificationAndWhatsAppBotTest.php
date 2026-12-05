@@ -115,7 +115,24 @@ class NotificationAndWhatsAppBotTest extends TestCase
             'name' => 'Kebun WA',
         ])->assertCreated();
 
-        // 3. Perintah cepat LAPORAN via POST Webhook Fonnte
+        // 3. Chat biasa SEBELUM mengetik `/bot agronex` diabaikan (bot tidak mengganggu chat pribadi)
+        $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319524',
+            'message' => 'Halo pak lagi di mana?',
+        ])->assertOk()
+            ->assertJsonPath('data.delivery_status', 'ignored_not_activated')
+            ->assertJsonPath('data.reply', '');
+
+        // 4. Aktivasi wajib dengan `/bot agronex`
+        $actRes = $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319524',
+            'message' => '/bot agronex',
+        ])->assertOk();
+
+        $this->assertSame('sent', $actRes->json('data.delivery_status'));
+        $this->assertStringContainsString('AKTIF', (string) $actRes->json('data.reply'));
+
+        // 5. Setelah aktif, perintah cepat LAPORAN langsung dijawab
         $lapRes = $this->postJson('/api/webhook/fonnte', [
             'sender' => '6285862319524',
             'message' => 'LAPORAN',
@@ -125,7 +142,7 @@ class NotificationAndWhatsAppBotTest extends TestCase
         $this->assertSame('sent', $lapRes->json('data.delivery_status'));
         $this->assertStringContainsString('LAPORAN HARIAN KEBUN', (string) $lapRes->json('data.reply'));
 
-        // 4. Pertanyaan bebas agronomi -> dijawab AI TERRA & dikirim balik via Fonnte
+        // 6. Pertanyaan bebas agronomi -> dijawab AI TERRA & dikirim balik via Fonnte
         $aiRes = $this->postJson('/api/webhook/fonnte', [
             'sender' => '6285862319524',
             'message' => 'Berapa kelembapan tanah yang baik untuk cabai?',
@@ -133,5 +150,16 @@ class NotificationAndWhatsAppBotTest extends TestCase
 
         $this->assertSame('sent', $aiRes->json('data.delivery_status'));
         $this->assertStringContainsString('45-65%', (string) $aiRes->json('data.reply'));
+
+        // 7. `/stop` mematikan sesi bot kembali
+        $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319524',
+            'message' => '/stop',
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'sent');
+
+        $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319524',
+            'message' => 'Halo lagi pak',
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'ignored_not_activated');
     }
 }

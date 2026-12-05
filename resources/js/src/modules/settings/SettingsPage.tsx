@@ -72,7 +72,7 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoPreviewOpen, setDemoPreviewOpen] = useState(false);
-  const [botPrompt, setBotPrompt] = useState('LAPORAN');
+  const [botPrompt, setBotPrompt] = useState('/bot agronex');
   const [botDeliverReal, setBotDeliverReal] = useState(false);
   const [botReply, setBotReply] = useState<{ reply: string; delivery_status: string } | null>(null);
 
@@ -446,12 +446,11 @@ export function SettingsPage() {
                 </button>
               </div>
               <div className="text-[11px] text-emerald-900 space-y-0.5 pt-1">
-                <p className="font-bold">Perintah Cepat WhatsApp:</p>
-                <p>• Ketik <strong>MENU</strong> — Lihat panduan perintah bot</p>
-                <p>• Ketik <strong>LAPORAN</strong> — Kirim laporan harian kebun saat itu juga</p>
-                <p>• Ketik <strong>SENSOR</strong> — Cek pembacaan sensor IoT terakhir</p>
-                <p>• Ketik <strong>BIAYA</strong> — Cek total biaya pupuk, buruh &amp; laba bulan ini</p>
+                <p className="font-bold">Cara Aktivasi &amp; Perintah Chatbot WhatsApp:</p>
+                <p>• Ketik <strong>/bot agronex</strong> — Wajib untuk mengaktifkan sesi Chatbot AI (30 menit)</p>
+                <p>• Ketik <strong>LAPORAN</strong>, <strong>SENSOR</strong>, atau <strong>BIAYA</strong> — Data kebun real-time</p>
                 <p>• Ketik <strong>pertanyaan bebas</strong> — Dijawab langsung oleh Asisten AI TERRA</p>
+                <p>• Ketik <strong>/stop</strong> — Mengakhiri sesi bot agar chat biasa tidak dibalas</p>
               </div>
 
               {/* Tester Langsung Chatbot WhatsApp */}
@@ -462,7 +461,7 @@ export function SettingsPage() {
                     type="text"
                     value={botPrompt}
                     onChange={(e) => setBotPrompt(e.target.value)}
-                    placeholder="Ketik MENU, LAPORAN, SENSOR, BIAYA, atau tanya AI..."
+                    placeholder="Mulai dengan /bot agronex lalu LAPORAN, SENSOR, atau tanya AI..."
                     className="flex-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                   />
                   <button

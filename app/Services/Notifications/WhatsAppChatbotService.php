@@ -11,10 +11,13 @@ use App\Models\User;
 use App\Services\AI\TerraIntelligenceService;
 use App\Services\IAM\RbacService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 class WhatsAppChatbotService
 {
+    public const SESSION_TTL_MINUTES = 30;
+
     public function __construct(
         public FonnteWhatsAppService $whatsapp,
         public DailyFarmReportService $reportService,
@@ -48,6 +51,57 @@ class WhatsAppChatbotService
             ];
         }
 
+        $sessionKey = "wa_bot_session:{$sender}";
+        $lower = strtolower($message);
+
+        // 1. Perintah keluar / matikan sesi bot
+        if (in_array($lower, ['/stop', '/bot stop', '/bot off', '/keluar', '/selesai'], true)) {
+            if (! Cache::has($sessionKey)) {
+                return [
+                    'sender' => $sender,
+                    'matched_user' => null,
+                    'is_demo_fallback' => false,
+                    'reply' => '',
+                    'delivery_status' => 'ignored_not_activated',
+                ];
+            }
+
+            Cache::forget($sessionKey);
+            $bye = "Sesi *Asisten AI APP AGRONEX* telah dihentikan.\nChat biasa Anda tidak akan dibalas otomatis oleh bot.\n\nKetik */bot agronex* kapan saja untuk mengaktifkan kembali.";
+            $status = $sendViaFonnte ? $this->whatsapp->send($sender, $bye, 'whatsapp_bot_reply')->status : 'simulated_only';
+
+            return [
+                'sender' => $sender,
+                'matched_user' => null,
+                'is_demo_fallback' => false,
+                'reply' => $bye,
+                'delivery_status' => $status,
+            ];
+        }
+
+        // 2. Wajib aktivasi dengan perintah `/bot agronex` (atau sudah dalam sesi aktif 30 menit)
+        $isActivationCommand = (bool) preg_match('/^\/bot\s+agronex(?:\s+(.*))?$/is', $message, $matches);
+        $hasActiveSession = (bool) Cache::get($sessionKey, false);
+
+        if (! $isActivationCommand && ! $hasActiveSession) {
+            return [
+                'sender' => $sender,
+                'matched_user' => null,
+                'is_demo_fallback' => false,
+                'reply' => '',
+                'delivery_status' => 'ignored_not_activated',
+            ];
+        }
+
+        // Aktifkan / perpanjang sesi bot selama 30 menit ke depan
+        Cache::put($sessionKey, true, now()->addMinutes(self::SESSION_TTL_MINUTES));
+
+        // Jika pengguna hanya mengetik `/bot agronex` tanpa pesan lanjutan, tampilkan sambutan & menu
+        $effectiveMessage = $isActivationCommand ? trim((string) ($matches[1] ?? '')) : $message;
+        if ($isActivationCommand && $effectiveMessage === '') {
+            $effectiveMessage = 'MENU';
+        }
+
         $matchedUser = $this->findUserByWhatsApp($sender);
         $isDemoFallback = false;
 
@@ -73,10 +127,10 @@ class WhatsAppChatbotService
         }
 
         if ($contextUser === null) {
-            $reply = "Halo! Selamat datang di *Asisten WhatsApp APP AGRONEX (Platform TERRA)*.\n"
+            $reply = "Halo! *Asisten AI APP AGRONEX (Platform TERRA)* sudah AKTIF.\n"
                 .'Hubungkan nomor WhatsApp Anda di menu *Pengaturan* aplikasi untuk mulai memantau kebun.';
         } else {
-            $reply = $this->buildReplyForUser($contextUser, $message, $request, $isDemoFallback);
+            $reply = $this->buildReplyForUser($contextUser, $effectiveMessage, $request, $isDemoFallback, $isActivationCommand);
         }
 
         $deliveryStatus = 'simulated_only';
@@ -94,8 +148,13 @@ class WhatsAppChatbotService
         ];
     }
 
-    protected function buildReplyForUser(User $user, string $message, Request $request, bool $isDemoFallback = false): string
-    {
+    protected function buildReplyForUser(
+        User $user,
+        string $message,
+        Request $request,
+        bool $isDemoFallback = false,
+        bool $justActivated = false,
+    ): string {
         $upper = strtoupper(trim($message));
         $demoFooter = $isDemoFallback
             ? "\n\n_Catatan: Menampilkan data demo Kebun Lembang. Daftarkan nomor WA Anda di menu Pengaturan APP AGRONEX untuk data kebun pribadi._"
@@ -103,13 +162,17 @@ class WhatsAppChatbotService
 
         if (in_array($upper, ['MENU', 'HELP', 'BANTUAN', 'HALO', 'HI', 'P', 'START'], true)) {
             $greeting = $isDemoFallback ? 'Halo Sahabat Tani!' : "Halo {$user->name}!";
+            $statusHeader = $justActivated
+                ? "*Chatbot AI APP AGRONEX AKTIF (Sesi 30 Menit)*\n"
+                : "*Asisten WhatsApp APP AGRONEX (Platform TERRA)*\n";
 
-            return "*Asisten WhatsApp APP AGRONEX (Platform TERRA)*\n"
-                ."{$greeting} Ketik perintah cepat berikut:\n\n"
+            return $statusHeader
+                ."{$greeting} Silakan ketik perintah cepat berikut:\n\n"
                 ."1. *LAPORAN* — Terima Laporan Harian kebun sekarang\n"
                 ."2. *SENSOR* — Cek data sensor IoT & status perangkat terbaru\n"
                 ."3. *BIAYA* — Cek ringkasan belanja pupuk, buruh & laba bulan ini\n"
-                .'4. Atau langsung ketik *pertanyaan budidaya, hama, pupuk, atau irigasi* untuk dijawab Asisten AI TERRA.'
+                ."4. Atau langsung ketik *pertanyaan budidaya, hama, pupuk, atau irigasi* untuk dijawab Asisten AI TERRA.\n\n"
+                .'Ketik */stop* kapan saja untuk mematikan sesi chatbot.'
                 .$demoFooter;
         }
 
