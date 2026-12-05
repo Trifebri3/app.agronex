@@ -25,18 +25,23 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  Mic,
+  MicOff,
   Plus,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Sprout,
+  Square,
   Star,
   Trees,
+  Volume2,
   Wheat,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '@/services/apiClient';
+import { useAccessibility } from '@/app/AccessibilityContext';
 import { BottomSheet } from '@/components/native/BottomSheet';
 import { useToast } from '@/components/native/ToastProvider';
 import type { Farm } from '@/types/api';
@@ -231,6 +236,8 @@ function statusPill(warningsCount: number) {
 export function FieldDecisionPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { prefs: a11yPrefs, isSpeaking, isListening, sttSupported, speak, stopSpeaking, startListening, stopListening } =
+    useAccessibility();
 
   const [tab, setTab] = useState<MainTab>('quick');
 
@@ -302,6 +309,13 @@ export function FieldDecisionPage() {
     onSuccess: (res) => {
       setQuickResult(res.data);
       setCheckedTasks({});
+      if (a11yPrefs.autoSpeak) {
+        const r = res.data.ringkasan;
+        const p = res.data.keputusan_pupuk;
+        speak(
+          `Panduan kebun untuk ${r.tanaman} umur ${r.usia_minggu} minggu. Pupuk hari ini: ${p.jenis_pupuk}, takaran ${p.dosis_per_tanaman}, total ${p.estimasi_total_kebun}.`,
+        );
+      }
     },
     onError: (err) => showToast(err instanceof ApiError ? err.message : 'Gagal menghitung panduan kebun.', 'error'),
   });
@@ -492,6 +506,82 @@ export function FieldDecisionPage() {
     }
   };
 
+  const buildSpokenDecision = () => {
+    if (!quickResult) {
+      return '';
+    }
+    const r = quickResult.ringkasan;
+    const p = quickResult.keputusan_pupuk;
+    return [
+      `Panduan kerja kebun hari ini untuk ${r.tanaman}, umur ${r.usia_minggu} minggu, di ${r.farm_name}, ${r.plot_name}.`,
+      `Status umum: ${r.status_keseluruhan}.`,
+      `Keputusan pupuk: gunakan ${p.jenis_pupuk}, takaran ${p.dosis_per_tanaman}, total satu blok ${p.estimasi_total_kebun}.`,
+      `Cara pemberian: ${p.cara_aplikasi}. Waktu terbaik: ${p.waktu_terbaik}.`,
+      quickResult.keputusan_lahan.tindakan[0] ? `Perawatan tanah: ${quickResult.keputusan_lahan.tindakan[0]}` : '',
+      quickResult.keputusan_air.tindakan[0] ? `Kondisi air: ${quickResult.keputusan_air.tindakan[0]}` : '',
+      quickResult.rekomendasi_organik[0]
+        ? `Saran organik: ${quickResult.rekomendasi_organik[0].aksi}, takaran ${quickResult.rekomendasi_organik[0].takaran}.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
+
+  const handleVoiceCommand = () => {
+    if (isListening) {
+      stopListening();
+      return;
+    }
+
+    startListening((rawText) => {
+      const lower = rawText.toLowerCase();
+      let detectedCrop = cropName;
+      if (lower.includes('cabai') || lower.includes('cabe')) detectedCrop = 'Cabai Merah';
+      else if (lower.includes('tomat')) detectedCrop = 'Tomat';
+      else if (lower.includes('bawang')) detectedCrop = 'Bawang Merah';
+      else if (lower.includes('padi')) detectedCrop = 'Padi';
+      else if (lower.includes('melon')) detectedCrop = 'Melon';
+      else if (lower.includes('jagung')) detectedCrop = 'Jagung Manis';
+
+      let detectedAgeVal = ageValue;
+      let detectedAgeUnit: 'weeks' | 'days' = ageUnit;
+      const weekMatch = lower.match(/(\d+)\s*minggu/);
+      const dayMatch = lower.match(/(\d+)\s*(hari|hst)/);
+      if (weekMatch) {
+        detectedAgeVal = weekMatch[1];
+        detectedAgeUnit = 'weeks';
+      } else if (dayMatch) {
+        detectedAgeVal = dayMatch[1];
+        detectedAgeUnit = 'days';
+      }
+
+      let detectedPop = plantCount;
+      const popMatch = lower.match(/(\d[\d.,]*)\s*(pohon|tanaman|batang)/);
+      if (popMatch) {
+        const cleanDigits = popMatch[1].replace(/[.,]/g, '');
+        if (Number(cleanDigits) > 0) {
+          detectedPop = cleanDigits;
+        }
+      }
+
+      setCropName(detectedCrop);
+      setAgeValue(detectedAgeVal);
+      setAgeUnit(detectedAgeUnit);
+      setPlantCount(detectedPop);
+
+      showToast(`Suara terbaca: "${rawText}"`, 'success');
+      quickMutation.mutate({
+        cropName: detectedCrop,
+        ageValue: detectedAgeVal,
+        ageUnit: detectedAgeUnit,
+        plantCount: detectedPop,
+      });
+      speak(
+        `Baik, menghitung panduan untuk ${detectedCrop} umur ${detectedAgeVal} ${detectedAgeUnit === 'weeks' ? 'minggu' : 'hari'}.`,
+      );
+    });
+  };
+
   const handleShareWhatsApp = () => {
     const text = buildShareText();
     if (!text) {
@@ -597,14 +687,30 @@ export function FieldDecisionPage() {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowCustomInput((v) => !v)}
-                className="tap-scale touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                {showCustomInput ? 'Tutup Input Bebas' : 'Tulis Tanaman / Umur Lain'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {sttSupported && (
+                  <button
+                    type="button"
+                    onClick={handleVoiceCommand}
+                    className={`tap-scale touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                      isListening
+                        ? 'bg-[#b91c1c] text-white border-[#991b1b]'
+                        : 'bg-[#e8f0eb] hover:bg-[#d8e6dd] text-[#14532d] border-[#86a892]'
+                    }`}
+                  >
+                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    {isListening ? 'Mendengarkan... (Ketuk Stop)' : 'Ucapkan Kondisi'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCustomInput((v) => !v)}
+                  className="tap-scale touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  {showCustomInput ? 'Tutup Input Bebas' : 'Tulis Tanaman / Umur Lain'}
+                </button>
+              </div>
             </div>
 
             {/* Kebun & Blok */}
@@ -906,6 +1012,25 @@ export function FieldDecisionPage() {
                 </div>
 
                 <div className="flex flex-wrap md:flex-col gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => (isSpeaking ? stopSpeaking() : speak(buildSpokenDecision()))}
+                    className={`tap-scale touch-target flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold cursor-pointer ${
+                      isSpeaking
+                        ? 'bg-[#b91c1c] hover:bg-[#991b1b] text-white'
+                        : 'bg-slate-900 hover:bg-slate-800 text-white'
+                    }`}
+                  >
+                    {isSpeaking ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-white" /> Hentikan Suara
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-4 h-4" /> Dengarkan Panduan
+                      </>
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={handleShareWhatsApp}
@@ -1533,16 +1658,35 @@ export function FieldDecisionPage() {
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTab('quick');
-                      quickMutation.mutate({});
-                    }}
-                    className="tap-scale touch-target w-full py-3.5 px-4 rounded-xl bg-[#166534] hover:bg-[#14532d] text-white text-sm font-extrabold cursor-pointer"
-                  >
-                    Lihat Panduan Pupuk &amp; Organik dari Data Ini →
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSpeaking) {
+                          stopSpeaking();
+                          return;
+                        }
+                        const headline = activeSession.action_plan?.headline ?? '';
+                        const stepsText = (activeSession.action_plan?.steps ?? []).join('. ');
+                        const hotspot = activeSession.action_plan?.hotspot_note ?? '';
+                        speak(`Hasil cek ${domainFriendlyName} portable. ${headline}. ${stepsText}. ${hotspot}`);
+                      }}
+                      className="tap-scale touch-target w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {isSpeaking ? <Square className="w-3.5 h-3.5 fill-white" /> : <Volume2 className="w-4 h-4" />}
+                      {isSpeaking ? 'Stop Suara' : 'Dengarkan Solusi'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab('quick');
+                        quickMutation.mutate({});
+                      }}
+                      className="tap-scale touch-target w-full py-3 px-4 rounded-xl bg-[#166534] hover:bg-[#14532d] text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+                    >
+                      Ke Panduan Pupuk →
+                    </button>
+                  </div>
                 </div>
               </section>
             </div>

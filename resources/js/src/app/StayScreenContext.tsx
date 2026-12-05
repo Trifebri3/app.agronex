@@ -9,8 +9,20 @@ import {
   type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Maximize2, Minimize2, MousePointer2, Pause, Play, SkipForward, Video, X } from 'lucide-react';
+import {
+  Maximize2,
+  Minimize2,
+  MousePointer2,
+  Pause,
+  Play,
+  SkipForward,
+  Video,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/app/AuthContext';
+import { useAccessibility } from '@/app/AccessibilityContext';
 import { apiRequest, setStoredToken } from '@/services/apiClient';
 import { useToast } from '@/components/native/ToastProvider';
 import { NotificationDemoOverlay } from '@/components/showcase/NotificationDemoOverlay';
@@ -78,11 +90,13 @@ function findElementForStep(step: SceneStep): HTMLElement | null {
 
 export function StayScreenProvider({ children }: { children: ReactNode }) {
   const { auth, isAuthenticated, refreshMe } = useAuth();
+  const { prefs: a11yPrefs, speak, stopSpeaking } = useAccessibility();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [enabled, setEnabled] = useState<boolean>(() => sessionStorage.getItem(STORAGE_KEY) === '1');
   const [isPlaying, setIsPlaying] = useState<boolean>(() => sessionStorage.getItem(STORAGE_KEY) === '1');
+  const [voiceNarration, setVoiceNarration] = useState<boolean>(false);
   const [isStarting, setIsStarting] = useState(false);
   const [sceneIndex, setSceneIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -749,6 +763,17 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     };
   }, [enabled, isPlaying, isAuthenticated, navigate, sceneIndex, scenes]);
 
+  // Bacakan narasi Auto Tutor dalam Bahasa Indonesia saat Suara Narasi aktif
+  useEffect(() => {
+    if (!enabled || !isPlaying) {
+      stopSpeaking();
+      return;
+    }
+    if ((voiceNarration || a11yPrefs.autoSpeak) && cursor.caption) {
+      speak(cursor.caption);
+    }
+  }, [a11yPrefs.autoSpeak, cursor.caption, enabled, isPlaying, speak, stopSpeaking, voiceNarration]);
+
   // Real human interaction pauses immediately (ignoring synthetic cursor clicks & HUD clicks)
   useEffect(() => {
     if (!enabled) {
@@ -910,6 +935,30 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    title={voiceNarration || a11yPrefs.autoSpeak ? 'Matikan Suara Narasi' : 'Aktifkan Suara Narasi'}
+                    onClick={() => {
+                      const next = !(voiceNarration || a11yPrefs.autoSpeak);
+                      setVoiceNarration(next);
+                      if (next && cursor.caption) {
+                        speak(cursor.caption);
+                      } else if (!next) {
+                        stopSpeaking();
+                      }
+                    }}
+                    className={`p-2 rounded-xl text-white cursor-pointer ${
+                      voiceNarration || a11yPrefs.autoSpeak
+                        ? 'bg-[#166534] hover:bg-[#14532d]'
+                        : 'bg-slate-800 hover:bg-slate-700'
+                    }`}
+                  >
+                    {voiceNarration || a11yPrefs.autoSpeak ? (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     title="Jeda"

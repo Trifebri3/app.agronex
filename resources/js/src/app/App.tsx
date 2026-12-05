@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/app/AuthContext';
+import { AccessibilityProvider } from '@/app/AccessibilityContext';
 import { StayScreenProvider } from '@/app/StayScreenContext';
 import { OfflineSyncProvider } from '@/offline/useOfflineSync';
 import { ToastProvider } from '@/components/native/ToastProvider';
@@ -59,34 +60,36 @@ export function App() {
         <AuthProvider>
           <OfflineSyncProvider>
             <BrowserRouter>
-              <StayScreenProvider>
-                <Routes>
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegisterPage />} />
-                  <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
+              <AccessibilityProvider>
+                <StayScreenProvider>
+                  <Routes>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
 
-                  <Route element={<ProtectedRoutes />}>
-                    <Route path="/" element={<DashboardPage />} />
-                    <Route path="/farms" element={<FarmsPage />} />
-                    <Route path="/farms/:farmId" element={<FarmDetailPage />} />
-                    <Route path="/crop-cycles" element={<CropCyclesPage />} />
-                    <Route path="/crop-cycles/:cycleId" element={<CropCycleDetailPage />} />
-                    <Route path="/monitoring" element={<IoTMonitoringPage />} />
-                    <Route path="/automation" element={<AutomationPage />} />
-                    <Route path="/recommendations" element={<RecommendationsPage />} />
-                    <Route path="/field-decision" element={<FieldDecisionPage />} />
-                    <Route path="/ai-assistant" element={<AiAssistantPage />} />
-                    <Route path="/mentoring" element={<MentoringPage />} />
-                    <Route path="/academy" element={<EducationPage />} />
-                    <Route path="/crops" element={<CropCatalogPage />} />
-                    <Route path="/organizations" element={<OrganizationsPage />} />
-                    <Route path="/offline-queue" element={<OfflineQueuePage />} />
-                    <Route path="/settings" element={<SettingsPage />} />
-                  </Route>
+                    <Route element={<ProtectedRoutes />}>
+                      <Route path="/" element={<DashboardPage />} />
+                      <Route path="/farms" element={<FarmsPage />} />
+                      <Route path="/farms/:farmId" element={<FarmDetailPage />} />
+                      <Route path="/crop-cycles" element={<CropCyclesPage />} />
+                      <Route path="/crop-cycles/:cycleId" element={<CropCycleDetailPage />} />
+                      <Route path="/monitoring" element={<IoTMonitoringPage />} />
+                      <Route path="/automation" element={<AutomationPage />} />
+                      <Route path="/recommendations" element={<RecommendationsPage />} />
+                      <Route path="/field-decision" element={<FieldDecisionPage />} />
+                      <Route path="/ai-assistant" element={<AiAssistantPage />} />
+                      <Route path="/mentoring" element={<MentoringPage />} />
+                      <Route path="/academy" element={<EducationPage />} />
+                      <Route path="/crops" element={<CropCatalogPage />} />
+                      <Route path="/organizations" element={<OrganizationsPage />} />
+                      <Route path="/offline-queue" element={<OfflineQueuePage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                    </Route>
 
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </StayScreenProvider>
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </StayScreenProvider>
+              </AccessibilityProvider>
             </BrowserRouter>
           </OfflineSyncProvider>
         </AuthProvider>

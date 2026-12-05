@@ -21,11 +21,13 @@ import {
   Star,
   UserCheck,
   Video,
+  Volume2,
   Wifi,
   WifiOff,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '@/app/AuthContext';
+import { useAccessibility } from '@/app/AccessibilityContext';
 import { useStayScreen } from '@/app/StayScreenContext';
 import { useOfflineSync } from '@/offline/useOfflineSync';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
@@ -118,6 +120,7 @@ function getPageTitle(pathname: string): { title: string; subtitle: string } {
 
 export function AppLayout() {
   const { auth, logout } = useAuth();
+  const { isSpeaking, prefs: a11yPrefs, openPanel: openA11yPanel } = useAccessibility();
   const { enabled: stayEnabled, isStarting: stayStarting, startStayScreen, stopStayScreen } = useStayScreen();
   const { isOnline, isSyncing, pendingCount, syncNow } = useOfflineSync();
   const { canInstall, promptInstall } = usePwaInstall();
@@ -372,6 +375,21 @@ export function AppLayout() {
                   Keputusan Cepat
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={openA11yPanel}
+                aria-label="Buka pengaturan Aksesibilitas dan Suara"
+                title="Aksesibilitas: Suara Pembaca, Ukuran Huruf & Kontras Tinggi"
+                className={`tap-scale inline-flex items-center justify-center gap-1.5 min-w-[42px] h-10 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                  isSpeaking || a11yPrefs.autoSpeak || a11yPrefs.highContrast || a11yPrefs.fontScale !== 'normal'
+                    ? 'bg-[#166534] text-white border-[#166534]'
+                    : 'bg-white text-slate-800 border-slate-300 hover:border-[#166534] hover:text-[#14532d]'
+                }`}
+              >
+                <Volume2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Suara</span>
+              </button>
 
               <button
                 type="button"
