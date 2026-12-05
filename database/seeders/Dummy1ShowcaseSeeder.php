@@ -29,6 +29,7 @@ use App\Models\NotificationPreference;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
 use App\Models\Plot;
+use App\Models\PortableSamplingSession;
 use App\Models\Recommendation;
 use App\Models\RecommendationAction;
 use App\Models\RecommendationEvidence;
@@ -37,7 +38,9 @@ use App\Models\Role;
 use App\Models\SensorMeasurement;
 use App\Models\SensorParameter;
 use App\Models\User;
+use App\Services\Decision\PortableSamplingService;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\Request;
 
 class Dummy1ShowcaseSeeder extends Seeder
 {
@@ -632,6 +635,78 @@ class Dummy1ShowcaseSeeder extends Seeder
                 'result' => 'positive',
                 'farmer_feedback' => 'Setelah tambahan siram 6 menit siang hari, pucuk daun cabai tidak lagi melengkung dan tanah stabil di 50%.',
             ]);
+        }
+
+        // 12. Survei Sensor Portable (Soil 25 Titik, Water 5 Titik, Lingkungan 9 Titik)
+        if (PortableSamplingSession::query()->where('farm_id', $farm1->id)->count() === 0) {
+            /** @var PortableSamplingService $portableService */
+            $portableService = app(PortableSamplingService::class);
+            $req = Request::create('/');
+
+            // a) Soil Portable — 25 titik pada Blok A · Cabai Merah Keriting
+            $soilSession = $portableService->createSession($farm1, $plotA, $user, [
+                'sensor_domain' => 'soil',
+                'sampling_pattern' => 'grid_25',
+                'title' => 'Survei Soil Portable Blok A (25 Titik Presisi)',
+                'crop_name' => 'Cabai Merah Keriting',
+                'plant_age_days' => 34,
+            ], $req);
+
+            $soilBatch = [];
+            for ($i = 1; $i <= 25; $i++) {
+                // Simulasi 3 titik sisi barat (T4, T12, T19) lebih kering & sedikit asam
+                $isHotspot = in_array($i, [4, 12, 19], true);
+                $soilBatch[] = [
+                    'point_number' => $i,
+                    'readings' => [
+                        'soil_moisture' => $isHotspot ? 37.5 : round(48 + (($i * 3) % 11), 1),
+                        'soil_ph' => $isHotspot ? 5.5 : round(6.1 + (($i % 5) * 0.1), 1),
+                        'soil_ec' => $isHotspot ? 1.2 : round(1.4 + (($i % 4) * 0.1), 1),
+                        'soil_temperature' => round(22.0 + (($i % 4) * 0.4), 1),
+                    ],
+                    'notes' => $isHotspot ? 'Sisi miring cepat mengering & sedikit asam' : null,
+                ];
+            }
+            $portableService->batchRecordPoints($soilSession, $soilBatch);
+
+            // b) Water Portable — 5 titik sumber air & tangki fertigasi
+            $waterSession = $portableService->createSession($farm1, $plotB, $user, [
+                'sensor_domain' => 'water',
+                'sampling_pattern' => 'w_5',
+                'title' => 'Survei Water Portable Tangki & Saluran Drip (5 Titik)',
+                'crop_name' => 'Tomat Greenhouse',
+                'plant_age_days' => 52,
+            ], $req);
+
+            $portableService->batchRecordPoints($waterSession, [
+                ['point_number' => 1, 'readings' => ['water_ph' => 6.1, 'water_ec' => 1.9, 'dissolved_oxygen' => 6.8]],
+                ['point_number' => 2, 'readings' => ['water_ph' => 6.0, 'water_ec' => 2.0, 'dissolved_oxygen' => 6.6]],
+                ['point_number' => 3, 'readings' => ['water_ph' => 6.2, 'water_ec' => 2.0, 'dissolved_oxygen' => 6.7]],
+                ['point_number' => 4, 'readings' => ['water_ph' => 6.0, 'water_ec' => 2.1, 'dissolved_oxygen' => 6.5]],
+                ['point_number' => 5, 'readings' => ['water_ph' => 6.1, 'water_ec' => 2.0, 'dissolved_oxygen' => 6.6]],
+            ]);
+
+            // c) Lingkungan Portable — 9 titik iklim mikro kanopi
+            $envSession = $portableService->createSession($farm1, $plotB, $user, [
+                'sensor_domain' => 'environment',
+                'sampling_pattern' => 'grid_9',
+                'title' => 'Survei Lingkungan Portable Greenhouse B (9 Titik)',
+                'crop_name' => 'Tomat Greenhouse',
+                'plant_age_days' => 52,
+            ], $req);
+
+            $envBatch = [];
+            for ($i = 1; $i <= 9; $i++) {
+                $envBatch[] = [
+                    'point_number' => $i,
+                    'readings' => [
+                        'air_temperature' => round(22.8 + (($i % 3) * 1.1), 1),
+                        'air_humidity' => $i === 8 ? 84.5 : round(72.0 + (($i % 4) * 2.0), 1),
+                        'light_intensity' => 31000 + ($i * 1200),
+                    ],
+                ];
+            }
+            $portableService->batchRecordPoints($envSession, $envBatch);
         }
     }
 

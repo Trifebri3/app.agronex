@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\EducationController;
 use App\Http\Controllers\Api\V1\FarmController;
 use App\Http\Controllers\Api\V1\FarmFinanceController;
+use App\Http\Controllers\Api\V1\FieldDecisionController;
 use App\Http\Controllers\Api\V1\GoogleAuthController;
 use App\Http\Controllers\Api\V1\IoTController;
 use App\Http\Controllers\Api\V1\KnowledgeController;
@@ -161,5 +162,12 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/notifications/daily-report/send', [NotificationChannelController::class, 'sendDailyReport']);
         Route::post('/notifications/test', [NotificationChannelController::class, 'sendTest']);
         Route::post('/notifications/whatsapp-bot/simulate', [NotificationChannelController::class, 'simulateWhatsAppBot']);
+
+        // Keputusan Cepat Kebun & Survei Sensor Portable per-Titik (Soil / Water / Environment)
+        Route::post('/field-decision/quick', [FieldDecisionController::class, 'quickEvaluate']);
+        Route::get('/portable-sampling/sessions', [FieldDecisionController::class, 'sessions']);
+        Route::post('/portable-sampling/sessions', [FieldDecisionController::class, 'createSession']);
+        Route::post('/portable-sampling/points/{point}', [FieldDecisionController::class, 'recordPoint']);
+        Route::post('/portable-sampling/sessions/{session}/batch', [FieldDecisionController::class, 'batchRecordPoints']);
     });
 });

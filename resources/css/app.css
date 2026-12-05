@@ -13,26 +13,52 @@
 html,
 body {
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
     touch-action: manipulation;
-    background-color: #f8fafc;
+    background-color: #f3f4f2;
+    color: #0f172a;
+    text-rendering: optimizeLegibility;
+}
+
+/* ISO 9241-171 & WCAG 2.1 AA — High-visibility keyboard focus without noisy mouse outlines */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid #166534;
+    outline-offset: 2px;
+}
+
+/* Tabular numerals for stable, scannable sensor & fertilizer numbers */
+.num-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Native 44px minimum ergonomic touch target (Apple HIG / Material 3 / WCAG 2.5.5) */
+.touch-target {
+    min-height: 44px;
+    min-width: 44px;
 }
 
 /* Native safe-area utilities for iOS/Android notches & gesture bars */
 .pb-safe {
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 .pt-safe {
     padding-top: env(safe-area-inset-top);
 }
 
-.mb-nav-safe {
-    margin-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+.px-safe {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
 }
 
-/* Hide scrollbars cleanly for horizontal pill/chip strips */
+.mb-nav-safe {
+    margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+/* Hide scrollbars cleanly for horizontal native pill/chip strips */
 .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -42,19 +68,26 @@ body {
     display: none;
 }
 
-/* Tactile native tap physics */
+/* Native soft card elevation */
+.native-card {
+    background-color: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -10px rgba(15, 23, 42, 0.08);
+}
+
+/* Tactile native spring tap physics */
 .tap-scale {
     transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .tap-scale:active {
-    transform: scale(0.97);
+    transform: scale(0.975);
 }
 
 @keyframes pageFadeIn {
     from {
         opacity: 0;
-        transform: translateY(6px);
+        transform: translateY(5px);
     }
     to {
         opacity: 1;
@@ -94,7 +127,7 @@ body {
 }
 
 .animate-page-in {
-    animation: pageFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: pageFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-sheet-up {
@@ -107,4 +140,16 @@ body {
 
 .animate-toast {
     animation: toastPop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Respect OS Reduced Motion preference (WCAG 2.3.3 / ISO 9241-171) */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

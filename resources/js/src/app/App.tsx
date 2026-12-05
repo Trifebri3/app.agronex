@@ -23,6 +23,7 @@ import { AiAssistantPage } from '@/modules/ai-assistant/AiAssistantPage';
 import { RecommendationsPage } from '@/modules/recommendations/RecommendationsPage';
 import { MentoringPage } from '@/modules/mentoring/MentoringPage';
 import { EducationPage } from '@/modules/education/EducationPage';
+import { FieldDecisionPage } from '@/modules/decision/FieldDecisionPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -73,6 +74,7 @@ export function App() {
                     <Route path="/monitoring" element={<IoTMonitoringPage />} />
                     <Route path="/automation" element={<AutomationPage />} />
                     <Route path="/recommendations" element={<RecommendationsPage />} />
+                    <Route path="/field-decision" element={<FieldDecisionPage />} />
                     <Route path="/ai-assistant" element={<AiAssistantPage />} />
                     <Route path="/mentoring" element={<MentoringPage />} />
                     <Route path="/academy" element={<EducationPage />} />

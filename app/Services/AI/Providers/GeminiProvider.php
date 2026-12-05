@@ -3,10 +3,18 @@
 namespace App\Services\AI\Providers;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class GeminiProvider implements LLMProviderInterface
 {
+    /** @var array<int, string> */
+    protected const FALLBACK_MODELS = [
+        'gemini-3.5-flash-lite',
+        'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
+    ];
+
     public function providerCode(): string
     {
         return 'GEMINI';
@@ -14,7 +22,7 @@ class GeminiProvider implements LLMProviderInterface
 
     public function modelName(): string
     {
-        return (string) config('services.gemini.model', 'gemini-2.5-flash');
+        return (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
     }
 
     public function isAvailable(): bool
@@ -148,7 +156,7 @@ class GeminiProvider implements LLMProviderInterface
     {
         if (! $this->isAvailable()) {
             throw new RuntimeException(
-                'GEMINI_API_KEY belum dikonfigurasi pada file .env server. Isi kunci API Gemini server-side untuk mengaktifkan Chatbot AI, Diagnosa Kamera, dan Rekomendasi ACRE secara langsung.'
+                'Layanan TERRA AI Online belum aktif pada konfigurasi server. Hubungi administrator sistem untuk mengaktifkan koneksi AI Online.'
             );
         }
     }
@@ -161,32 +169,53 @@ class GeminiProvider implements LLMProviderInterface
     {
         $apiKey = (string) config('services.gemini.api_key');
         $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
-        $model = $this->modelName();
-        $url = "{$baseUrl}/models/{$model}:generateContent?key={$apiKey}";
+        $candidates = array_values(array_unique(array_merge([$this->modelName()], self::FALLBACK_MODELS)));
 
-        $started = microtime(true);
+        $lastError = 'Layanan AI Online sedang tidak dapat dijangkau.';
 
-        $response = Http::timeout(45)
-            ->acceptJson()
-            ->post($url, $payload);
+        foreach ($candidates as $index => $model) {
+            $url = "{$baseUrl}/models/{$model}:generateContent?key={$apiKey}";
+            $started = microtime(true);
 
-        $latencyMs = (int) round((microtime(true) - $started) * 1000);
+            $response = Http::timeout(45)
+                ->acceptJson()
+                ->post($url, $payload);
 
-        if (! $response->successful()) {
-            $errMsg = $response->json('error.message') ?? 'Penyedia AI Gemini mengembalikan kesalahan HTTP '.$response->status();
-            throw new RuntimeException('Permintaan ke Gemini API gagal: '.$errMsg);
+            $latencyMs = (int) round((microtime(true) - $started) * 1000);
+
+            if ($response->successful()) {
+                $text = (string) ($response->json('candidates.0.content.parts.0.text') ?? '');
+                if (trim($text) === '') {
+                    throw new RuntimeException('Layanan TERRA AI tidak mengembalikan konten jawaban. Silakan coba ulangi pertanyaan.');
+                }
+
+                return [
+                    'text' => $text,
+                    'usage' => is_array($response->json('usageMetadata')) ? $response->json('usageMetadata') : [],
+                    'latency_ms' => $latencyMs,
+                ];
+            }
+
+            $errMsg = (string) ($response->json('error.message') ?? 'HTTP '.$response->status());
+            $lastError = $errMsg;
+
+            Log::warning('TERRA AI Online upstream error', [
+                'model' => $model,
+                'status' => $response->status(),
+                'message' => $errMsg,
+            ]);
+
+            $isModelUnavailable = $response->status() === 404
+                || str_contains(strtolower($errMsg), 'no longer available')
+                || str_contains(strtolower($errMsg), 'not found')
+                || str_contains(strtolower($errMsg), 'deprecated');
+
+            if (! $isModelUnavailable || $index === count($candidates) - 1) {
+                break;
+            }
         }
 
-        $text = (string) ($response->json('candidates.0.content.parts.0.text') ?? '');
-        if (trim($text) === '') {
-            throw new RuntimeException('Model AI tidak mengembalikan konten jawaban.');
-        }
-
-        return [
-            'text' => $text,
-            'usage' => is_array($response->json('usageMetadata')) ? $response->json('usageMetadata') : [],
-            'latency_ms' => $latencyMs,
-        ];
+        throw new RuntimeException('Layanan TERRA AI Online sementara mengalami gangguan: '.$lastError);
     }
 
     /**

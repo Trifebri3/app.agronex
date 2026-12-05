@@ -69,7 +69,7 @@ class AiAndAcreTest extends TestCase
         Storage::fake('public');
         config([
             'services.gemini.api_key' => 'fake-test-gemini-key',
-            'services.gemini.model' => 'gemini-2.5-flash',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
         ]);
 
         $reg = $this->postJson('/api/v1/auth/register', [

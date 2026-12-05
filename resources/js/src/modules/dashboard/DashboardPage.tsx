@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Sparkles,
   Sprout,
+  Star,
+  Zap,
 } from 'lucide-react';
 import { apiRequest } from '@/services/apiClient';
 import { readOfflineCache, writeOfflineCache } from '@/offline/db';
@@ -115,17 +117,17 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-5 lg:space-y-6">
-      {/* Native Hero Greeting Card */}
-      <section className="rounded-3xl bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-600 text-white p-5 sm:p-6 shadow-sm relative overflow-hidden">
+      {/* Native Hero Greeting Card — Solid Forest Green */}
+      <section className="rounded-3xl bg-[#166534] text-white p-5 sm:p-6 shadow-sm relative overflow-hidden">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-100">
+            <p className="text-xs font-semibold uppercase tracking-wider text-green-100">
               {getGreeting()}, {firstName}
             </p>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight mt-0.5">
               Ringkasan Operasional TERRA
             </h1>
-            <p className="text-xs sm:text-sm text-emerald-50/90 mt-1">
+            <p className="text-xs sm:text-sm text-green-100/95 mt-1">
               {metrics.farms_count} lahan aktif · {metrics.active_crop_cycles_count} siklus tanam berjalan
             </p>
           </div>
@@ -135,13 +137,13 @@ export function DashboardPage() {
               type="button"
               onClick={() => void refetch()}
               title="Segarkan Data"
-              className="tap-scale w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center cursor-pointer"
+              className="tap-scale w-11 h-11 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isRefetching ? 'animate-spin' : ''}`} />
             </button>
             <Link
               to="/crop-cycles"
-              className="tap-scale inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white text-emerald-800 shadow-xs"
+              className="tap-scale min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white text-[#14532d] shadow-xs"
             >
               <Plus className="w-4 h-4" />
               Mulai Siklus
@@ -154,13 +156,13 @@ export function DashboardPage() {
           {[
             { to: '/monitoring', label: 'Sensor IoT', icon: Cpu },
             { to: '/automation', label: 'Otomasi', icon: Droplets },
-            { to: '/ai-assistant', label: 'AI & Kamera', icon: Bot },
+            { to: '/ai-assistant', label: 'Tanya AI', icon: Bot },
             { to: '/recommendations', label: 'ACRE', icon: Sparkles },
           ].map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
-              className="tap-scale flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl bg-white/12 hover:bg-white/20 text-[11px] font-semibold text-white text-center"
+              className="tap-scale min-h-[54px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl bg-white/14 hover:bg-white/22 text-xs font-bold text-white text-center"
             >
               <Icon className="w-4 h-4" />
               <span className="truncate max-w-full">{label}</span>
@@ -168,6 +170,34 @@ export function DashboardPage() {
           ))}
         </div>
       </section>
+
+      {/* Kartu Sorotan Menu Utama — Solid & Padat */}
+      <Link
+        to="/field-decision"
+        className="tap-scale block native-card rounded-[24px] border-2 border-[#166534] p-4 sm:p-5 hover:bg-[#f7faf8] transition-all"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <span className="w-12 h-12 rounded-2xl bg-[#166534] text-white flex items-center justify-center shrink-0">
+              <Zap className="w-6 h-6 text-white" />
+            </span>
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#166534] text-white text-[10px] font-extrabold uppercase tracking-wide">
+                <Star className="w-3 h-3 fill-white" /> MENU UTAMA
+              </span>
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 mt-1">
+                Panduan Kerja &amp; Keputusan Kebun Hari Ini
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
+                Langsung lihat takaran gram pupuk, perawatan tanah/air, saran organik &amp; cek 25 titik alat portable.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#166534] text-white text-xs sm:text-sm font-extrabold shrink-0 self-start sm:self-center">
+            Buka Panduan <ArrowRight className="w-4 h-4" />
+          </span>
+        </div>
+      </Link>
 
       {/* Kartu KPI 2x2 di HP, 4 kolom di Desktop */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

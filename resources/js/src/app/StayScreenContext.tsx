@@ -54,14 +54,17 @@ const StayScreenContext = createContext<StayScreenContextValue | null>(null);
 
 function findElementForStep(step: SceneStep): HTMLElement | null {
   if (step.buttonText) {
-    const candidates = Array.from(document.querySelectorAll<HTMLElement>('button, a'));
-    const exact = candidates.find(
-      (el) =>
-        el.offsetParent !== null &&
-        (el.textContent ?? '').trim().toLowerCase().includes(step.buttonText!.toLowerCase()),
+    const target = step.buttonText.trim().toLowerCase();
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>('button, a')).filter(
+      (el) => el.offsetParent !== null && !el.closest('[data-stay-hud="true"]'),
     );
-    if (exact) {
-      return exact;
+    const exactMatch = candidates.find((el) => (el.textContent ?? '').trim().toLowerCase() === target);
+    if (exactMatch) {
+      return exactMatch;
+    }
+    const partialMatch = candidates.find((el) => (el.textContent ?? '').trim().toLowerCase().includes(target));
+    if (partialMatch) {
+      return partialMatch;
     }
   }
   if (step.selector) {
@@ -136,26 +139,136 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     const cyclePath = targetIds.cycleId ? `/crop-cycles/${targetIds.cycleId}` : '/crop-cycles';
     return [
       {
+        id: 'field-decision-quick',
+        label: 'FITUR UTAMA 1/3 · Panduan & Keputusan Cepat Kebun',
+        subtitle: 'Pilih tanaman & umur tanam → langsung keluar takaran gram pupuk, organik & regeneratif',
+        path: '/field-decision',
+        durationMs: 15000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'MENU UTAMA: Cukup pilih tanaman & umur tanam, semua sensor langsung diolah jadi keputusan siap pakai!',
+            scrollTop: 0,
+            fallbackPos: { xPct: 48, yPct: 32 },
+          },
+          {
+            delayMs: 3200,
+            caption: 'Mencoba klik "Tomat" — panduan pupuk & perawatan langsung berubah otomatis dalam 1 ketuk!',
+            buttonText: 'Tomat',
+            performClick: true,
+            fallbackPos: { xPct: 40, yPct: 44 },
+          },
+          {
+            delayMs: 6000,
+            caption: 'Memilih "Cabai Merah" umur 1 Minggu (2.400 pohon) untuk melihat takaran spesifik Blok A',
+            buttonText: 'Cabai Merah',
+            performClick: true,
+            fallbackPos: { xPct: 26, yPct: 44 },
+          },
+          {
+            delayMs: 8600,
+            caption: 'Menggulir ke Kartu Takaran Pupuk (gram/pohon & total kg 1 blok) + Daftar Kerja Hari Ini yang bisa dicentang',
+            scrollTop: 520,
+            fallbackPos: { xPct: 50, yPct: 54 },
+          },
+          {
+            delayMs: 11800,
+            caption: 'Lengkap dengan Kondisi Tanah/Air/Cuaca berbahasa sederhana, Saran Organik, Regeneratif & tombol Bagikan WA!',
+            scrollTop: 1080,
+            fallbackPos: { xPct: 52, yPct: 60 },
+          },
+        ],
+      },
+      {
+        id: 'field-decision-soil',
+        label: 'FITUR UTAMA 2/3 · Cek Tanah 25 Titik (Soil Portable)',
+        subtitle: 'Peta rekomendasi 5–25 titik ukur (T1–T25), deteksi titik bermasalah & solusi blok',
+        path: '/field-decision',
+        durationMs: 13000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Mengklik tab "Cek Tanah (Soil Portable)" untuk melihat peta 25 titik sampel T1–T25 di Blok A',
+            buttonText: 'Soil Portable',
+            performClick: true,
+            scrollTop: 0,
+            fallbackPos: { xPct: 40, yPct: 28 },
+          },
+          {
+            delayMs: 3600,
+            caption: 'Jalur zig-zag memandu petani berjalan di blok — titik merah (T4, T12, T19) otomatis ditandai bermasalah!',
+            scrollTop: 280,
+            fallbackPos: { xPct: 42, yPct: 54 },
+          },
+          {
+            delayMs: 6800,
+            caption: 'Mengklik titik T4 pada peta untuk membuka formulir catat angka alat ukur portable',
+            buttonText: 'T4',
+            performClick: true,
+            fallbackPos: { xPct: 52, yPct: 52 },
+          },
+          {
+            delayMs: 10200,
+            caption: 'Menutup jendela titik T4 — tiap kolom dilengkapi panduan angka ideal agar mudah dipahami siapa saja',
+            selector: '[aria-label="Tutup jendela"]',
+            performClick: true,
+            fallbackPos: { xPct: 72, yPct: 24 },
+          },
+        ],
+      },
+      {
+        id: 'field-decision-water-env',
+        label: 'FITUR UTAMA 3/3 · Cek Air & Cek Cuaca Portable',
+        subtitle: 'Pemetaan kualitas air siram, larutan nutrisi, suhu, kelembapan udara & cahaya',
+        path: '/field-decision',
+        durationMs: 11500,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Mengklik tab "Cek Air (Water Portable)" untuk memeriksa kualitas air baku & larutan nutrisi per titik',
+            buttonText: 'Water Portable',
+            performClick: true,
+            scrollTop: 0,
+            fallbackPos: { xPct: 60, yPct: 28 },
+          },
+          {
+            delayMs: 4600,
+            caption: 'Mengklik tab "Cek Cuaca (Lingkungan Portable)" untuk memantau suhu, kelembapan udara & cahaya blok',
+            buttonText: 'Lingkungan Portable',
+            performClick: true,
+            scrollTop: 0,
+            fallbackPos: { xPct: 80, yPct: 28 },
+          },
+          {
+            delayMs: 8400,
+            caption: 'Semua hasil Cek Tanah, Air & Cuaca otomatis digabungkan ke Keputusan Hari Ini & Analisa Lengkap ACRE!',
+            scrollTop: 260,
+            fallbackPos: { xPct: 68, yPct: 62 },
+          },
+        ],
+      },
+      {
         id: 'dashboard',
-        label: 'Dasbor Operasional TERRA',
-        subtitle: 'Ringkasan harian kebun, KPI, progres HST & aktivitas terbaru',
+        label: 'Beranda Kebun & Ringkasan Harian',
+        subtitle: 'Pintasan Menu Utama, KPI kebun, catatan tanam aktif & aktivitas terbaru',
         path: '/',
         durationMs: 8500,
         steps: [
           {
             delayMs: 700,
-            caption: 'Membuka Dasbor Operasional: memantau KPI lahan, plot & siklus aktif',
+            caption: 'Membuka Beranda Kebun: ringkasan cepat lahan aktif, pintasan Menu Utama & status harian',
+            scrollTop: 0,
             fallbackPos: { xPct: 45, yPct: 32 },
           },
           {
-            delayMs: 3600,
-            caption: 'Menggulir ke daftar Siklus Tanam Aktif & Aktivitas Lapangan terbaru',
-            scrollTop: 340,
+            delayMs: 3800,
+            caption: 'Menggulir ke daftar Catatan Tanam Aktif & Aktivitas Lapangan terbaru tim kebun',
+            scrollTop: 360,
             fallbackPos: { xPct: 55, yPct: 60 },
           },
           {
-            delayMs: 6500,
-            caption: 'Kembali ke atas untuk lanjut ke Peta Polygon Lahan',
+            delayMs: 6600,
+            caption: 'Lanjut ke Peta Polygon Lahan untuk melihat batas & luas tiap blok',
             scrollTop: 0,
             fallbackPos: { xPct: 32, yPct: 26 },
           },
@@ -427,7 +540,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
           },
           {
             delayMs: 3800,
-            caption: 'Petani membalas chat di WhatsApp menanyakan kondisi daun cabai Blok A...',
+            caption: 'Di WhatsApp cukup ketik "/bot agronex" untuk mengaktifkan Chatbot AI, lalu tanya kondisi kebun!',
             fallbackPos: { xPct: 34, yPct: 56 },
           },
           {
@@ -729,7 +842,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
           {cursor.rippleKey > 0 && (
             <span
               key={cursor.rippleKey}
-              className="absolute -left-5 -top-5 w-11 h-11 rounded-full border-2 border-emerald-400 bg-emerald-400/25 animate-ping"
+              className="absolute -left-5 -top-5 w-11 h-11 rounded-full border-2 border-[#166534] bg-[#166534]/20 animate-ping"
               style={{ animationIterationCount: 1, animationDuration: '650ms' }}
             />
           )}
@@ -741,43 +854,43 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
             }`}
           >
             <MousePointer2
-              className="w-7 h-7 text-slate-900 fill-emerald-400 drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
-              strokeWidth={2}
+              className="w-7 h-7 text-slate-950 fill-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+              strokeWidth={2.2}
             />
           </div>
 
           {/* Live Action Explanation Bubble Right Next to Cursor */}
           {cursor.caption && (
             <div
-              className={`mt-1.5 max-w-[260px] sm:max-w-[310px] rounded-2xl bg-slate-900/92 text-white border border-emerald-400/50 shadow-xl px-3.5 py-2 backdrop-blur-md ${
+              className={`mt-1.5 max-w-[260px] sm:max-w-[320px] rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-xl px-3.5 py-2.5 ${
                 captionAlignRight ? '-translate-x-[88%]' : 'translate-x-2'
               }`}
             >
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{cursor.clicking ? 'Mengklik / Berinteraksi' : 'Sedang Menampilkan'}</span>
+              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-green-200">
+                <span className="w-2 h-2 rounded-full bg-[#166534] border border-white" />
+                <span>{cursor.clicking ? 'Mengklik / Berinteraksi' : 'Auto Tutor Aktif'}</span>
               </div>
-              <p className="text-[11.5px] font-medium leading-snug text-white mt-0.5">{cursor.caption}</p>
+              <p className="text-xs font-medium leading-snug text-white mt-0.5">{cursor.caption}</p>
             </div>
           )}
         </div>
       )}
 
-      {/* Floating Stay Screen HUD */}
+      {/* Floating Stay Screen HUD (HP, iPad & Desktop — Solid Colors) */}
       {enabled && isAuthenticated && (
         <div
           data-stay-hud="true"
           className={`fixed z-50 transition-all ${
             isPlaying
-              ? 'bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-xl'
-              : 'bottom-20 lg:bottom-5 right-4 max-w-sm'
+              ? 'bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-xl'
+              : 'bottom-20 md:bottom-5 right-4 max-w-sm'
           }`}
         >
           {isPlaying ? (
-            <div className="rounded-2xl bg-slate-900/92 text-white backdrop-blur-xl border border-white/15 shadow-2xl overflow-hidden">
-              <div className="h-1 bg-white/15 w-full">
+            <div className="rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-2xl overflow-hidden">
+              <div className="h-1.5 bg-slate-800 w-full">
                 <div
-                  className="h-full bg-emerald-400 transition-all duration-150"
+                  className="h-full bg-[#166534] transition-all duration-150"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -785,12 +898,9 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
               <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="relative flex h-2.5 w-2.5 shrink-0">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-                    </span>
-                    <p className="text-xs font-bold text-emerald-300 truncate">
-                      Mode Stay Screen ({sceneIndex + 1}/{scenes.length}) · {currentScene.label}
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#166534] border border-white shrink-0" />
+                    <p className="text-xs font-extrabold text-white truncate">
+                      Auto Tutor ({sceneIndex + 1}/{scenes.length}) · {currentScene.label}
                     </p>
                   </div>
                   <p className="text-[11px] text-slate-300 truncate mt-0.5">
@@ -804,15 +914,15 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
                     type="button"
                     title="Jeda"
                     onClick={togglePlayPause}
-                    className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
                   >
                     <Pause className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
-                    title="Fitur Berikutnya"
+                    title="Materi Berikutnya"
                     onClick={nextScene}
-                    className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
                   >
                     <SkipForward className="w-3.5 h-3.5" />
                   </button>
@@ -820,15 +930,15 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
                     type="button"
                     title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
                     onClick={toggleFullscreen}
-                    className="hidden sm:inline-flex p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    className="hidden sm:inline-flex p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
                   >
                     {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                   </button>
                   <button
                     type="button"
-                    title="Matikan Mode Stay Screen"
+                    title="Matikan Auto Tutor"
                     onClick={stopStayScreen}
-                    className="p-2 rounded-xl bg-rose-500/80 hover:bg-rose-500 text-white cursor-pointer"
+                    className="p-2 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -836,30 +946,30 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl bg-slate-900/92 text-white backdrop-blur-xl border border-emerald-400/40 shadow-xl px-3.5 py-2.5 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+            <div className="rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-xl px-3.5 py-2.5 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#166534] text-white flex items-center justify-center shrink-0">
                 <Video className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white leading-tight">Mode Interaktif Aktif</p>
-                <p className="text-[11px] text-emerald-300">
-                  Auto-showcase lanjut dalam <strong>{idleSecondsLeft} dtk</strong>
+                <p className="text-[11px] text-slate-300">
+                  Auto Tutor lanjut dalam <strong className="text-white">{idleSecondsLeft} dtk</strong>
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  title="Lanjutkan Stay Screen Sekarang"
+                  title="Lanjutkan Auto Tutor Sekarang"
                   onClick={togglePlayPause}
-                  className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                  className="p-1.5 rounded-lg bg-[#166534] hover:bg-[#14532d] text-white cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  title="Matikan Stay Screen"
+                  title="Matikan Auto Tutor"
                   onClick={stopStayScreen}
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-rose-500 text-white cursor-pointer"
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-[#b91c1c] text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

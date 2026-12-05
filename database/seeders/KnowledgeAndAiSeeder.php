@@ -23,7 +23,7 @@ class KnowledgeAndAiSeeder extends Seeder
         );
 
         AiModel::query()->firstOrCreate(
-            ['provider_id' => $gemini->id, 'model_name' => 'gemini-2.5-flash'],
+            ['provider_id' => $gemini->id, 'model_name' => 'gemini-3.5-flash-lite'],
             [
                 'model_type' => 'multimodal',
                 'capabilities' => ['text', 'structured_json', 'vision'],
