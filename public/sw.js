@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agronex-shell-v2';
+const CACHE_NAME = 'agronex-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -37,13 +37,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: network-first with cached app shell fallback.
+  // Navigation requests: always fetch fresh HTML from server (no-store) with cached fallback offline.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', clone));
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clone));
+          }
           return response;
         })
         .catch(() => caches.match('/'))
@@ -51,23 +53,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Vite build assets & icons: stale-while-revalidate.
+  // Hashed Vite assets & icons: network-first for fresh updates with offline fallback.
   if (url.pathname.startsWith('/build/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const fetchPromise = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              const clone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-            }
-            return response;
-          })
-          .catch(() => cached);
-
-        return cached || fetchPromise;
-      })
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
   }
 });
-

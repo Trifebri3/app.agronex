@@ -1,0 +1,17 @@
+{
+  "resources/css/app.css": {
+    "file": "assets/app-CV8AG8cp.css",
+    "name": "app",
+    "names": [
+      "app.css"
+    ],
+    "src": "resources/css/app.css",
+    "isEntry": true
+  },
+  "resources/js/src/main.tsx": {
+    "file": "assets/main-BQLKFLz2.js",
+    "name": "main",
+    "src": "resources/js/src/main.tsx",
+    "isEntry": true
+  }
+}

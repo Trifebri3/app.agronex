@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#059669">
+    <meta name="theme-color" content="#166534">
     <meta name="description" content="APP AGRONEX — Platform TERRA (Intelijen Keputusan Pertanian) untuk pengelolaan lahan, plot, siklus tanam, dan observasi lapangan.">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -17,7 +17,7 @@
     @viteReactRefresh
     @vite(['resources/css/app.css', 'resources/js/src/main.tsx'])
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+<body class="bg-[#f3f4f2] text-slate-900 antialiased selection:bg-[#e8f0eb] selection:text-[#14532d]">
     <div id="root"></div>
 </body>
 </html>
