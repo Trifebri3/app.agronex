@@ -8,9 +8,11 @@ use App\Models\Farm;
 use App\Models\MentoringRequest;
 use App\Models\User;
 use App\Services\IAM\AuditLogService;
+use App\Services\Notifications\DailyFarmReportService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Throwable;
 
 class MentoringSchedulerService
 {
@@ -22,7 +24,10 @@ class MentoringSchedulerService
         'farm_finance' => 'Manajemen Biaya & Bisnis Usaha Tani',
     ];
 
-    public function __construct(public AuditLogService $auditLog) {}
+    public function __construct(
+        public AuditLogService $auditLog,
+        public DailyFarmReportService $notifications,
+    ) {}
 
     /**
      * Automatically match an expert and assign the earliest open consultation/field-visit slot.
@@ -100,6 +105,21 @@ class MentoringSchedulerService
             ],
             request: $request,
         );
+
+        try {
+            $pref = $this->notifications->getOrCreatePreference($user);
+            if ($pref->alert_mentoring_enabled) {
+                $this->notifications->sendToUser(
+                    user: $user,
+                    subject: "Konfirmasi Jadwal Pendampingan ({$ticketCode})",
+                    message: $autoNote.($meetingLink ? "\nTautan Ruang Konsultasi: {$meetingLink}" : ''),
+                    eventType: 'mentoring_scheduled',
+                    farmId: $farm?->id,
+                );
+            }
+        } catch (Throwable) {
+            // Non-blocking notification dispatch
+        }
 
         return $record->load(['expert', 'farm:id,name,location', 'cropCycle.crop:id,name']);
     }

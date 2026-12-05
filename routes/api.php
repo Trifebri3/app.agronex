@@ -13,13 +13,18 @@ use App\Http\Controllers\Api\V1\GoogleAuthController;
 use App\Http\Controllers\Api\V1\IoTController;
 use App\Http\Controllers\Api\V1\KnowledgeController;
 use App\Http\Controllers\Api\V1\MentoringController;
+use App\Http\Controllers\Api\V1\NotificationChannelController;
 use App\Http\Controllers\Api\V1\OfflineSyncController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\PlotController;
 use App\Http\Controllers\Api\V1\RoleController;
 use Illuminate\Support\Facades\Route;
 
+// Fonnte WhatsApp Chatbot Webhook (allows both GET verification & POST incoming messages)
+Route::match(['get', 'post'], '/webhook/fonnte', [NotificationChannelController::class, 'fonnteWebhook']);
+
 Route::prefix('v1')->group(function (): void {
+    Route::match(['get', 'post'], '/webhooks/fonnte', [NotificationChannelController::class, 'fonnteWebhook']);
     Route::middleware('throttle:auth')->prefix('auth')->group(function (): void {
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
@@ -149,5 +154,12 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/education/materials', [EducationController::class, 'materials']);
         Route::get('/education/materials/{material}', [EducationController::class, 'showMaterial']);
         Route::post('/education/materials', [EducationController::class, 'storeMaterial']);
+
+        // Notifikasi Email & WhatsApp (Fonnte) + Laporan Harian
+        Route::get('/notifications/preferences', [NotificationChannelController::class, 'preferences']);
+        Route::put('/notifications/preferences', [NotificationChannelController::class, 'updatePreferences']);
+        Route::post('/notifications/daily-report/send', [NotificationChannelController::class, 'sendDailyReport']);
+        Route::post('/notifications/test', [NotificationChannelController::class, 'sendTest']);
+        Route::post('/notifications/whatsapp-bot/simulate', [NotificationChannelController::class, 'simulateWhatsAppBot']);
     });
 });

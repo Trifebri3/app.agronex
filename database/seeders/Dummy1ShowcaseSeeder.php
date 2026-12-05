@@ -25,6 +25,7 @@ use App\Models\IrrigationEvent;
 use App\Models\IrrigationSchedule;
 use App\Models\IrrigationSystem;
 use App\Models\IrrigationZone;
+use App\Models\NotificationPreference;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
 use App\Models\Plot;
@@ -78,6 +79,21 @@ class Dummy1ShowcaseSeeder extends Seeder
         OrganizationUser::query()->updateOrCreate(
             ['organization_id' => $org->id, 'user_id' => $user->id],
             ['role_id' => $orgOwnerRole->id, 'status' => 'active'],
+        );
+
+        NotificationPreference::query()->updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'email_enabled' => true,
+                'whatsapp_enabled' => true,
+                'whatsapp_number' => '6285862319524',
+                'daily_report_enabled' => true,
+                'daily_report_time' => '07:00',
+                'alert_sensor_enabled' => true,
+                'alert_automation_enabled' => true,
+                'alert_mentoring_enabled' => true,
+                'whatsapp_chatbot_enabled' => true,
+            ],
         );
 
         // 3. Lahan 1: Kebun Agro Lembang Utama (dengan Batas Polygon GIS Satelit Nyata)

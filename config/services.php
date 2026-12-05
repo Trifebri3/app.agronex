@@ -47,4 +47,10 @@ return [
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
     ],
 
+    'fonnte' => [
+        'token' => env('FONNTE_TOKEN'),
+        'api_url' => env('FONNTE_API_URL', 'https://api.fonnte.com/send'),
+        'webhook_secret' => env('FONNTE_WEBHOOK_SECRET'),
+    ],
+
 ];

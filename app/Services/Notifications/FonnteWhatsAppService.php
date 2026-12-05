@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Models\NotificationLog;
+use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+class FonnteWhatsAppService
+{
+    public function isConfigured(): bool
+    {
+        return trim((string) config('services.fonnte.token', '')) !== '';
+    }
+
+    public function normalizePhone(?string $phone): ?string
+    {
+        if ($phone === null) {
+            return null;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', $phone) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+
+        if (str_starts_with($digits, '0')) {
+            return '62'.substr($digits, 1);
+        }
+
+        if (str_starts_with($digits, '8')) {
+            return '62'.$digits;
+        }
+
+        return $digits;
+    }
+
+    public function send(
+        string $targetPhone,
+        string $message,
+        string $eventType = 'general',
+        ?User $user = null,
+        ?string $farmId = null,
+    ): NotificationLog {
+        $normalized = $this->normalizePhone($targetPhone) ?? $targetPhone;
+
+        if (! $this->isConfigured()) {
+            return NotificationLog::query()->create([
+                'user_id' => $user?->id,
+                'farm_id' => $farmId,
+                'channel' => 'whatsapp',
+                'event_type' => $eventType,
+                'recipient' => $normalized,
+                'message' => $message,
+                'status' => 'skipped_unconfigured',
+                'provider_response' => ['reason' => 'FONNTE_TOKEN belum diisi pada konfigurasi server (.env).'],
+            ]);
+        }
+
+        try {
+            $response = Http::timeout(15)
+                ->withHeaders([
+                    'Authorization' => (string) config('services.fonnte.token'),
+                ])
+                ->asForm()
+                ->post((string) config('services.fonnte.api_url', 'https://api.fonnte.com/send'), [
+                    'target' => $normalized,
+                    'message' => $message,
+                    'countryCode' => '62',
+                ]);
+
+            $json = $response->json();
+            $ok = $response->successful() && (($json['status'] ?? true) !== false);
+
+            return NotificationLog::query()->create([
+                'user_id' => $user?->id,
+                'farm_id' => $farmId,
+                'channel' => 'whatsapp',
+                'event_type' => $eventType,
+                'recipient' => $normalized,
+                'message' => $message,
+                'status' => $ok ? 'sent' : 'failed',
+                'provider_response' => is_array($json) ? $json : ['http_status' => $response->status(), 'body' => $response->body()],
+                'sent_at' => $ok ? now() : null,
+            ]);
+        } catch (Throwable $e) {
+            return NotificationLog::query()->create([
+                'user_id' => $user?->id,
+                'farm_id' => $farmId,
+                'channel' => 'whatsapp',
+                'event_type' => $eventType,
+                'recipient' => $normalized,
+                'message' => $message,
+                'status' => 'failed',
+                'provider_response' => ['error' => $e->getMessage()],
+            ]);
+        }
+    }
+}

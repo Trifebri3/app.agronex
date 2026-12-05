@@ -9,14 +9,25 @@ import {
   type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Maximize2, Minimize2, Pause, Play, SkipForward, Video, X } from 'lucide-react';
+import { Maximize2, Minimize2, MousePointer2, Pause, Play, SkipForward, Video, X } from 'lucide-react';
 import { useAuth } from '@/app/AuthContext';
 import { apiRequest, setStoredToken } from '@/services/apiClient';
 import { useToast } from '@/components/native/ToastProvider';
+import { NotificationDemoOverlay } from '@/components/showcase/NotificationDemoOverlay';
 import type { CropCycle, Farm } from '@/types/api';
 
 const IDLE_RESUME_SECONDS = 15;
 const STORAGE_KEY = 'agronex_stay_screen_active';
+
+interface SceneStep {
+  delayMs: number;
+  caption: string;
+  buttonText?: string;
+  selector?: string;
+  performClick?: boolean;
+  scrollTop?: number;
+  fallbackPos?: { xPct: number; yPct: number };
+}
 
 interface ShowcaseScene {
   id: string;
@@ -24,8 +35,8 @@ interface ShowcaseScene {
   subtitle: string;
   path: string;
   durationMs: number;
-  clickTabText?: string;
-  scrollDown?: boolean;
+  showNotificationShowcase?: boolean;
+  steps: SceneStep[];
 }
 
 interface StayScreenContextValue {
@@ -41,8 +52,29 @@ interface StayScreenContextValue {
 
 const StayScreenContext = createContext<StayScreenContextValue | null>(null);
 
+function findElementForStep(step: SceneStep): HTMLElement | null {
+  if (step.buttonText) {
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>('button, a'));
+    const exact = candidates.find(
+      (el) =>
+        el.offsetParent !== null &&
+        (el.textContent ?? '').trim().toLowerCase().includes(step.buttonText!.toLowerCase()),
+    );
+    if (exact) {
+      return exact;
+    }
+  }
+  if (step.selector) {
+    const el = document.querySelector<HTMLElement>(step.selector);
+    if (el) {
+      return el;
+    }
+  }
+  return null;
+}
+
 export function StayScreenProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated, refreshMe } = useAuth();
+  const { auth, isAuthenticated, refreshMe } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -53,26 +85,49 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState(0);
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(IDLE_RESUME_SECONDS);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [reportPreview, setReportPreview] = useState<string | null>(null);
   const [targetIds, setTargetIds] = useState<{ farmId: string | null; cycleId: string | null }>({
     farmId: null,
     cycleId: null,
   });
 
+  // Virtual cursor & live narration caption state
+  const [cursor, setCursor] = useState<{
+    visible: boolean;
+    x: number;
+    y: number;
+    clicking: boolean;
+    rippleKey: number;
+    caption: string;
+  }>({
+    visible: false,
+    x: 240,
+    y: 200,
+    clicking: false,
+    rippleKey: 0,
+    caption: '',
+  });
+
   const sceneStartRef = useRef<number>(Date.now());
   const idleDeadlineRef = useRef<number>(Date.now() + IDLE_RESUME_SECONDS * 1000);
+  const syntheticGuardUntilRef = useRef<number>(0);
 
   const loadDemoTargets = useCallback(async () => {
     try {
-      const [farmsRes, cyclesRes] = await Promise.all([
+      const [farmsRes, cyclesRes, notifRes] = await Promise.all([
         apiRequest<{ data: Farm[] }>('/farms'),
         apiRequest<{ data: CropCycle[] }>('/crop-cycles'),
+        apiRequest<{ data: { daily_report_preview?: string } }>('/notifications/preferences').catch(() => null),
       ]);
       const farms = farmsRes.data ?? [];
       const mainFarm = farms.find((f) => f.name.toLowerCase().includes('lembang')) ?? farms[0] ?? null;
       const mainCycle = (cyclesRes.data ?? [])[0] ?? null;
       setTargetIds({ farmId: mainFarm?.id ?? null, cycleId: mainCycle?.id ?? null });
+      if (notifRes?.data?.daily_report_preview) {
+        setReportPreview(notifRes.data.daily_report_preview);
+      }
     } catch {
-      // Fallback to general list pages if fetching IDs fails
+      // Fallback safely
     }
   }, []);
 
@@ -85,83 +140,307 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
         label: 'Dasbor Operasional TERRA',
         subtitle: 'Ringkasan harian kebun, KPI, progres HST & aktivitas terbaru',
         path: '/',
-        durationMs: 8000,
-        scrollDown: true,
+        durationMs: 8500,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka Dasbor Operasional: memantau KPI lahan, plot & siklus aktif',
+            fallbackPos: { xPct: 45, yPct: 32 },
+          },
+          {
+            delayMs: 3600,
+            caption: 'Menggulir ke daftar Siklus Tanam Aktif & Aktivitas Lapangan terbaru',
+            scrollTop: 340,
+            fallbackPos: { xPct: 55, yPct: 60 },
+          },
+          {
+            delayMs: 6500,
+            caption: 'Kembali ke atas untuk lanjut ke Peta Polygon Lahan',
+            scrollTop: 0,
+            fallbackPos: { xPct: 32, yPct: 26 },
+          },
+        ],
       },
       {
         id: 'farm-map',
         label: 'Peta Interaktif & Polygon Lahan',
         subtitle: 'Pemetaan batas lahan & blok berwarna dengan kalkulasi luas otomatis',
         path: farmPath,
-        durationMs: 9000,
-        clickTabText: 'Peta & Plot',
-        scrollDown: false,
+        durationMs: 10000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka tab Peta & Plot pada Kebun Agro Lembang Utama',
+            buttonText: 'Peta & Plot',
+            performClick: true,
+            fallbackPos: { xPct: 30, yPct: 30 },
+          },
+          {
+            delayMs: 2600,
+            caption: 'Mengklik tombol Grid agar batas polygon lahan terlihat tajam & kontras',
+            buttonText: 'Grid',
+            performClick: true,
+            fallbackPos: { xPct: 34, yPct: 47 },
+          },
+          {
+            delayMs: 5200,
+            caption: 'Mengklik Blok A · Cabai Merah Keriting untuk memusatkan peta & cek biaya blok',
+            buttonText: 'Blok A',
+            performClick: true,
+            fallbackPos: { xPct: 52, yPct: 68 },
+          },
+          {
+            delayMs: 7800,
+            caption: 'Luas 6.210 m², biaya blok & hasil panen langsung tampil di kartu peta',
+            fallbackPos: { xPct: 72, yPct: 64 },
+          },
+        ],
       },
       {
         id: 'farm-finance',
         label: 'Keuangan & Analisa Biaya Lahan',
         subtitle: 'Belanja pupuk, upah buruh, hasil panen, ROI % & biaya per blok',
         path: farmPath,
-        durationMs: 9500,
-        clickTabText: 'Keuangan & Analisa',
-        scrollDown: true,
+        durationMs: 10000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Mengklik tab Keuangan & Analisa untuk membuka buku kas kebun',
+            buttonText: 'Keuangan & Analisa',
+            performClick: true,
+            fallbackPos: { xPct: 42, yPct: 30 },
+          },
+          {
+            delayMs: 3200,
+            caption: 'Meninjau 4 KPI: Total Biaya, Pemasukan Panen, Laba Bersih & ROI 89,8%',
+            fallbackPos: { xPct: 52, yPct: 42 },
+          },
+          {
+            delayMs: 5800,
+            caption: 'Menggulir ke Struktur Biaya (Pupuk vs Buruh), Tren Bulanan & Analisa per Blok',
+            scrollTop: 420,
+            fallbackPos: { xPct: 46, yPct: 58 },
+          },
+          {
+            delayMs: 8200,
+            caption: 'Mengklik preset cepat "+ Belanja Pupuk" untuk contoh pencatatan 1 ketuk',
+            buttonText: '+ Belanja Pupuk',
+            performClick: true,
+            fallbackPos: { xPct: 78, yPct: 50 },
+          },
+        ],
       },
       {
         id: 'iot-monitoring',
         label: 'Monitoring Sensor & Perangkat IoT',
         subtitle: 'Pembacaan sensor tanah, air & cuaca mikro real-time beserta grafik tren',
         path: '/monitoring',
-        durationMs: 8500,
-        scrollDown: true,
+        durationMs: 9000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka Monitoring Sensor: memeriksa 4 perangkat IoT berstatus Online',
+            fallbackPos: { xPct: 45, yPct: 30 },
+          },
+          {
+            delayMs: 3600,
+            caption: 'Menggulir ke grafik tren (sparkline) Kelembapan Tanah, pH, EC & Suhu',
+            scrollTop: 320,
+            fallbackPos: { xPct: 55, yPct: 54 },
+          },
+          {
+            delayMs: 6500,
+            caption: 'Memeriksa indikator baterai & kekuatan sinyal perangkat lapangan',
+            scrollTop: 580,
+            fallbackPos: { xPct: 48, yPct: 62 },
+          },
+        ],
       },
       {
         id: 'automation',
         label: 'Otomasi Irigasi & Pencampuran Pupuk',
         subtitle: 'Jadwal otomatis, ambang kelembapan, resep AB-Mix & STOP Darurat',
         path: '/automation',
-        durationMs: 8500,
-        scrollDown: true,
+        durationMs: 9000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka Otomasi Irigasi Tetes Blok A & Mixer Fertigasi AB-Mix Greenhouse B',
+            fallbackPos: { xPct: 45, yPct: 32 },
+          },
+          {
+            delayMs: 3800,
+            caption: 'Menampilkan aturan ambang sensor (< 42%) & resep EC 2.0 / pH 6.0 dengan fail-safe',
+            scrollTop: 340,
+            fallbackPos: { xPct: 52, yPct: 56 },
+          },
+          {
+            delayMs: 6800,
+            caption: 'Tersedia tombol kontrol manual Siram / Fertigasi & STOP Darurat',
+            scrollTop: 120,
+            fallbackPos: { xPct: 70, yPct: 44 },
+          },
+        ],
       },
       {
         id: 'acre',
         label: 'Rekomendasi Keputusan (ACRE)',
         subtitle: 'Analisis terstruktur Mode Presisi & Regeneratif berbasis data kebun',
         path: '/recommendations',
-        durationMs: 9000,
-        scrollDown: true,
+        durationMs: 9500,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka Rekomendasi ACRE: memilih pendekatan Mode Regeneratif / Presisi',
+            buttonText: 'Mode Regeneratif',
+            performClick: true,
+            fallbackPos: { xPct: 76, yPct: 38 },
+          },
+          {
+            delayMs: 3600,
+            caption: 'Menggulir ke kartu Rekomendasi Keputusan lengkap dengan tindakan & bukti sensor',
+            scrollTop: 420,
+            fallbackPos: { xPct: 48, yPct: 54 },
+          },
+          {
+            delayMs: 6800,
+            caption: 'Menampilkan bukti SOP tervalidasi, catatan keselamatan & umpan balik petani',
+            scrollTop: 720,
+            fallbackPos: { xPct: 52, yPct: 64 },
+          },
+        ],
       },
       {
         id: 'ai-camera',
         label: 'Asisten AI & Kamera Diagnosa',
         subtitle: 'Chatbot agronomi kontekstual & diagnosa visual gejala tanaman',
         path: '/ai-assistant',
-        durationMs: 9000,
-        clickTabText: 'Kamera Diagnosa',
-        scrollDown: false,
+        durationMs: 9500,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka Asisten AI TERRA: tanya jawab agronomi berbasis konteks lahan & sensor',
+            fallbackPos: { xPct: 54, yPct: 42 },
+          },
+          {
+            delayMs: 3500,
+            caption: 'Mengklik tab Kamera Diagnosa untuk memotret daun, hama, atau kondisi tanah',
+            buttonText: 'Kamera Diagnosa',
+            performClick: true,
+            fallbackPos: { xPct: 52, yPct: 26 },
+          },
+          {
+            delayMs: 6800,
+            caption: 'Mengklik tab Pengetahuan untuk melihat Basis Pengetahuan Ilmiah & Lokal',
+            buttonText: 'Pengetahuan',
+            performClick: true,
+            fallbackPos: { xPct: 75, yPct: 26 },
+          },
+        ],
       },
       {
         id: 'mentoring',
         label: 'Pendampingan & Konsultasi Tim Ahli',
         subtitle: 'Pengajuan kunjungan lapangan & konsultasi online terjadwal otomatis',
         path: '/mentoring',
-        durationMs: 8500,
-        scrollDown: true,
+        durationMs: 9000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Menampilkan jadwal otomatis Kunjungan Lapangan & Konsultasi Online terkonfirmasi',
+            fallbackPos: { xPct: 46, yPct: 44 },
+          },
+          {
+            delayMs: 4200,
+            caption: 'Mengklik tab Direktori Tim Ahli untuk melihat profil Agronomis & Engineer IoT',
+            buttonText: 'Direktori Tim Ahli',
+            performClick: true,
+            fallbackPos: { xPct: 46, yPct: 30 },
+          },
+          {
+            delayMs: 7000,
+            caption: 'Pengguna bisa langsung memilih Kunjungan Lahan atau Konsultasi Online per ahli',
+            scrollTop: 220,
+            fallbackPos: { xPct: 52, yPct: 58 },
+          },
+        ],
       },
       {
         id: 'academy',
         label: 'Edukasi, Seminar & Materi Pertanian',
         subtitle: 'Pendaftaran seminar/pelatihan 1-ketuk & perpustakaan modul budidaya',
         path: '/academy',
-        durationMs: 8500,
-        scrollDown: true,
+        durationMs: 9000,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Menampilkan jadwal Seminar Nasional, Pelatihan Fertigasi & Sekolah Lapang',
+            fallbackPos: { xPct: 44, yPct: 45 },
+          },
+          {
+            delayMs: 4200,
+            caption: 'Mengklik tab Materi & Informasi untuk membuka perpustakaan modul & SOP',
+            buttonText: 'Materi & Informasi',
+            performClick: true,
+            fallbackPos: { xPct: 46, yPct: 30 },
+          },
+          {
+            delayMs: 7000,
+            caption: 'Petani dapat mencari & membaca panduan kalibrasi sensor, PHT & analisa biaya',
+            scrollTop: 220,
+            fallbackPos: { xPct: 52, yPct: 56 },
+          },
+        ],
       },
       {
         id: 'crop-cycle',
         label: 'Siklus Tanam & Observasi HST',
         subtitle: 'Pelacakan umur tanaman otomatis, fase tumbuh & catatan lapangan',
         path: cyclePath,
-        durationMs: 8000,
-        scrollDown: true,
+        durationMs: 8500,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Membuka detail Siklus Tanam Cabai (34 HST): cek umur & fase tumbuh aktual',
+            fallbackPos: { xPct: 46, yPct: 34 },
+          },
+          {
+            delayMs: 4200,
+            caption: 'Menggulir ke riwayat observasi gejala daun & dokumentasi foto lapangan',
+            scrollTop: 340,
+            fallbackPos: { xPct: 50, yPct: 58 },
+          },
+        ],
+      },
+      {
+        id: 'notif-showcase',
+        label: 'Notifikasi WhatsApp, Chatbot WA & Email Harian',
+        subtitle: 'Laporan harian otomatis ke WhatsApp & Email + tanya Asisten AI langsung di WA',
+        path: '/settings',
+        durationMs: 11000,
+        showNotificationShowcase: true,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'Notifikasi Laporan Harian Kebun masuk otomatis ke WhatsApp & Kotak Masuk Email!',
+            fallbackPos: { xPct: 30, yPct: 30 },
+          },
+          {
+            delayMs: 3800,
+            caption: 'Petani membalas chat di WhatsApp menanyakan kondisi daun cabai Blok A...',
+            fallbackPos: { xPct: 34, yPct: 56 },
+          },
+          {
+            delayMs: 6600,
+            caption: 'Chatbot AI TERRA langsung membalas di WhatsApp berdasarkan data Sensor SoilSense!',
+            fallbackPos: { xPct: 30, yPct: 68 },
+          },
+          {
+            delayMs: 8800,
+            caption: 'Ringkasan KPI & jadwal irigasi pagi juga terkirim rapi ke Email setiap pukul 07:00 WIB',
+            fallbackPos: { xPct: 70, yPct: 50 },
+          },
+        ],
       },
     ];
   }, [targetIds.cycleId, targetIds.farmId]);
@@ -199,6 +478,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     setEnabled(false);
     setIsPlaying(false);
     setProgress(0);
+    setCursor((prev) => ({ ...prev, visible: false, clicking: false }));
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
     }
@@ -211,6 +491,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
       if (!next) {
         idleDeadlineRef.current = Date.now() + IDLE_RESUME_SECONDS * 1000;
         setIdleSecondsLeft(IDLE_RESUME_SECONDS);
+        setCursor((c) => ({ ...c, visible: false, clicking: false }));
       } else {
         sceneStartRef.current = Date.now();
         setProgress(0);
@@ -239,14 +520,12 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Load farm/cycle IDs automatically if resumed from sessionStorage
   useEffect(() => {
     if (enabled && isAuthenticated && !targetIds.farmId) {
       void loadDemoTargets();
     }
   }, [enabled, isAuthenticated, loadDemoTargets, targetIds.farmId]);
 
-  // Support direct kiosk URL ?stay=1
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('stay') === '1' && !enabled && !isStarting) {
@@ -254,9 +533,10 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     }
   }, [enabled, isStarting, startStayScreen]);
 
-  // Execute active scene navigation + tab switching + gentle auto-scroll when playing
+  // Execute active scene + choreographed virtual cursor glides, click ripples & narration captions
   useEffect(() => {
     if (!enabled || !isPlaying || !isAuthenticated) {
+      setCursor((c) => (c.visible ? { ...c, visible: false, clicking: false } : c));
       return;
     }
 
@@ -267,30 +547,77 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     navigate(scene.path);
     window.scrollTo({ top: 0, behavior: 'auto' });
 
-    const tabTimer = window.setTimeout(() => {
-      if (scene.clickTabText) {
-        const btns = Array.from(document.querySelectorAll('button'));
-        const targetBtn = btns.find((b) => (b.textContent ?? '').includes(scene.clickTabText!));
-        if (targetBtn) {
-          targetBtn.click();
-        }
-      }
-    }, 650);
+    setCursor((prev) => ({
+      ...prev,
+      visible: true,
+      clicking: false,
+      caption: `Menampilkan ${scene.label}...`,
+    }));
 
-    const scrollDownTimer = window.setTimeout(() => {
-      if (scene.scrollDown) {
-        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        if (maxScroll > 120) {
-          window.scrollTo({ top: Math.min(maxScroll, 460), behavior: 'smooth' });
-        }
-      }
-    }, Math.round(scene.durationMs * 0.42));
+    const timers: number[] = [];
 
-    const scrollUpTimer = window.setTimeout(() => {
-      if (scene.scrollDown) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    }, Math.round(scene.durationMs * 0.82));
+    for (const step of scene.steps) {
+      const moveTimer = window.setTimeout(() => {
+        const el = findElementForStep(step);
+        let targetX = Math.round(window.innerWidth * ((step.fallbackPos?.xPct ?? 50) / 100));
+        let targetY = Math.round(window.innerHeight * ((step.fallbackPos?.yPct ?? 45) / 100));
+
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            targetX = Math.round(rect.left + Math.min(rect.width * 0.5, 90));
+            targetY = Math.round(rect.top + rect.height * 0.5);
+          }
+        }
+
+        // Clamp inside visible screen comfortably
+        targetX = Math.max(36, Math.min(window.innerWidth - 60, targetX));
+        targetY = Math.max(48, Math.min(window.innerHeight - 130, targetY));
+
+        setCursor((prev) => ({
+          ...prev,
+          visible: true,
+          x: targetX,
+          y: targetY,
+          clicking: false,
+          caption: step.caption,
+        }));
+
+        // After cursor glides to target (650ms), animate click ripple & perform real non-destructive click/scroll!
+        const actionTimer = window.setTimeout(() => {
+          if (step.performClick || step.scrollTop !== undefined) {
+            setCursor((prev) => ({
+              ...prev,
+              clicking: true,
+              rippleKey: prev.rippleKey + 1,
+            }));
+
+            syntheticGuardUntilRef.current = Date.now() + 260;
+
+            if (step.performClick) {
+              const liveEl = findElementForStep(step);
+              if (liveEl) {
+                liveEl.click();
+              }
+            }
+
+            if (step.scrollTop !== undefined) {
+              const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+              window.scrollTo({ top: Math.min(maxScroll, step.scrollTop), behavior: 'smooth' });
+            }
+
+            const releaseTimer = window.setTimeout(() => {
+              setCursor((prev) => ({ ...prev, clicking: false }));
+            }, 340);
+            timers.push(releaseTimer);
+          }
+        }, 650);
+
+        timers.push(actionTimer);
+      }, step.delayMs);
+
+      timers.push(moveTimer);
+    }
 
     const progressTimer = window.setInterval(() => {
       const elapsed = Date.now() - sceneStartRef.current;
@@ -302,21 +629,26 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     }, 120);
 
     return () => {
-      window.clearTimeout(tabTimer);
-      window.clearTimeout(scrollDownTimer);
-      window.clearTimeout(scrollUpTimer);
+      for (const id of timers) {
+        window.clearTimeout(id);
+      }
       window.clearInterval(progressTimer);
     };
   }, [enabled, isPlaying, isAuthenticated, navigate, sceneIndex, scenes]);
 
-  // Global touch / pointer / scroll / key listener:
-  // Any user interaction pauses auto-tour immediately & starts/resets 15-second idle timer!
+  // Real human interaction pauses immediately (ignoring synthetic cursor clicks & HUD clicks)
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
     const handleUserActivity = (ev: Event) => {
+      if (Date.now() < syntheticGuardUntilRef.current) {
+        return;
+      }
+      if ('isTrusted' in ev && !ev.isTrusted) {
+        return;
+      }
       const target = ev.target as HTMLElement | null;
       if (target && target.closest('[data-stay-hud="true"]')) {
         return;
@@ -339,7 +671,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     };
   }, [enabled]);
 
-  // 15-second idle countdown while paused -> automatically resumes Stay Screen!
+  // 15-second idle auto-resume countdown
   useEffect(() => {
     if (!enabled || isPlaying) {
       return;
@@ -359,6 +691,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
   }, [enabled, isPlaying, scenes.length]);
 
   const currentScene = scenes[sceneIndex % scenes.length];
+  const captionAlignRight = cursor.x > window.innerWidth * 0.62;
 
   return (
     <StayScreenContext.Provider
@@ -375,6 +708,61 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
+      {/* Animasi Simulasi Notifikasi WhatsApp + Chatbot WA + Email Laporan Harian saat Scene Stay Screen */}
+      <NotificationDemoOverlay
+        open={Boolean(enabled && isPlaying && isAuthenticated && currentScene.showNotificationShowcase)}
+        isStayScreenScene
+        reportPreview={reportPreview}
+        recipientEmail={auth?.user.email ?? 'dummy1@agronex.id'}
+        recipientName={auth?.user.name ?? 'dummy1'}
+        onClose={togglePlayPause}
+      />
+
+      {/* Virtual Animated Demo Cursor + Click Ripple + Live Action Caption */}
+      {enabled && isPlaying && isAuthenticated && cursor.visible && (
+        <div
+          aria-hidden="true"
+          className="fixed z-[60] pointer-events-none transition-[left,top] duration-700 ease-out"
+          style={{ left: `${cursor.x}px`, top: `${cursor.y}px` }}
+        >
+          {/* Click Ripple Ring */}
+          {cursor.rippleKey > 0 && (
+            <span
+              key={cursor.rippleKey}
+              className="absolute -left-5 -top-5 w-11 h-11 rounded-full border-2 border-emerald-400 bg-emerald-400/25 animate-ping"
+              style={{ animationIterationCount: 1, animationDuration: '650ms' }}
+            />
+          )}
+
+          {/* Pointer Icon */}
+          <div
+            className={`relative transition-transform duration-150 ${
+              cursor.clicking ? 'scale-85 translate-y-0.5' : 'scale-100'
+            }`}
+          >
+            <MousePointer2
+              className="w-7 h-7 text-slate-900 fill-emerald-400 drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+              strokeWidth={2}
+            />
+          </div>
+
+          {/* Live Action Explanation Bubble Right Next to Cursor */}
+          {cursor.caption && (
+            <div
+              className={`mt-1.5 max-w-[260px] sm:max-w-[310px] rounded-2xl bg-slate-900/92 text-white border border-emerald-400/50 shadow-xl px-3.5 py-2 backdrop-blur-md ${
+                captionAlignRight ? '-translate-x-[88%]' : 'translate-x-2'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>{cursor.clicking ? 'Mengklik / Berinteraksi' : 'Sedang Menampilkan'}</span>
+              </div>
+              <p className="text-[11.5px] font-medium leading-snug text-white mt-0.5">{cursor.caption}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Floating Stay Screen HUD */}
       {enabled && isAuthenticated && (
         <div
@@ -387,7 +775,6 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
         >
           {isPlaying ? (
             <div className="rounded-2xl bg-slate-900/92 text-white backdrop-blur-xl border border-white/15 shadow-2xl overflow-hidden">
-              {/* Progress Bar */}
               <div className="h-1 bg-white/15 w-full">
                 <div
                   className="h-full bg-emerald-400 transition-all duration-150"
@@ -407,7 +794,8 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
                     </p>
                   </div>
                   <p className="text-[11px] text-slate-300 truncate mt-0.5">
-                    {currentScene.subtitle} · <span className="text-white font-semibold">Sentuh layar untuk coba langsung</span>
+                    {cursor.caption || currentScene.subtitle} ·{' '}
+                    <span className="text-white font-semibold">Sentuh layar untuk coba langsung</span>
                   </p>
                 </div>
 
@@ -491,4 +879,3 @@ export function useStayScreen(): StayScreenContextValue {
   }
   return ctx;
 }
-

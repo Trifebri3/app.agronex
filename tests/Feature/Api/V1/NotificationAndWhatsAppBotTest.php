@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature\Api\V1;
+
+use App\Mail\AgronexNotificationMail;
+use Database\Seeders\KnowledgeAndAiSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class NotificationAndWhatsAppBotTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed([RolePermissionSeeder::class, KnowledgeAndAiSeeder::class]);
+    }
+
+    public function test_email_and_whatsapp_fonnte_daily_report_and_preferences(): void
+    {
+        Mail::fake();
+        config([
+            'services.fonnte.token' => 'fake-fonnte-test-token',
+            'services.fonnte.api_url' => 'https://api.fonnte.com/send',
+        ]);
+
+        Http::fake([
+            'api.fonnte.com/*' => Http::response(['status' => true, 'detail' => 'success'], 200),
+        ]);
+
+        $reg = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Petani Notif',
+            'email' => 'notif@agronex.id',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+        ])->assertCreated();
+
+        $token = $reg->json('data.token');
+        $orgId = $reg->json('data.organization.id');
+
+        $this->withToken($token)->postJson('/api/v1/farms', [
+            'organization_id' => $orgId,
+            'name' => 'Kebun Pagi',
+        ])->assertCreated();
+
+        // Update preferensi + normalisasi nomor 08 -> 628
+        $this->withToken($token)->putJson('/api/v1/notifications/preferences', [
+            'email_enabled' => true,
+            'whatsapp_enabled' => true,
+            'whatsapp_number' => '085862319524',
+            'daily_report_enabled' => true,
+            'daily_report_time' => '07:00',
+            'alert_sensor_enabled' => true,
+            'alert_automation_enabled' => true,
+            'alert_mentoring_enabled' => true,
+            'whatsapp_chatbot_enabled' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.whatsapp_number', '6285862319524');
+
+        // Kirim Laporan Harian ke Email + WhatsApp Fonnte
+        $res = $this->withToken($token)->postJson('/api/v1/notifications/daily-report/send', [
+            'channel' => 'all',
+        ])->assertOk();
+
+        $this->assertStringContainsString('LAPORAN HARIAN KEBUN', (string) $res->json('data.report_text'));
+        $this->assertSame('sent', $res->json('data.email.status'));
+        $this->assertSame('sent', $res->json('data.whatsapp.status'));
+
+        Mail::assertSent(AgronexNotificationMail::class, fn ($mail) => $mail->hasTo('notif@agronex.id'));
+        $this->assertDatabaseCount('notification_logs', 2);
+
+        // Uji perintah Artisan scheduler laporan harian
+        $this->artisan('agronex:send-daily-reports', ['--force' => true])
+            ->assertSuccessful();
+    }
+
+    public function test_fonnte_webhook_supports_get_verification_and_whatsapp_chatbot_replies(): void
+    {
+        config([
+            'services.fonnte.token' => 'fake-fonnte-test-token',
+            'services.fonnte.api_url' => 'https://api.fonnte.com/send',
+            'services.gemini.api_key' => 'fake-gemini-key',
+        ]);
+
+        Http::fake([
+            'api.fonnte.com/*' => Http::response(['status' => true, 'detail' => 'sent'], 200),
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => 'Untuk cabai, jaga kelembapan tanah 45-65% dan hindari genangan air.']]]]],
+                'usageMetadata' => ['promptTokenCount' => 100, 'candidatesTokenCount' => 30],
+            ], 200),
+        ]);
+
+        // 1. Verifikasi GET Webhook Fonnte (wajib didukung Fonnte)
+        $this->getJson('/api/webhook/fonnte')
+            ->assertOk()
+            ->assertJsonPath('status', 'ok');
+
+        // 2. Daftarkan pengguna & nomor WA
+        $reg = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Petani WA Bot',
+            'email' => 'wabot@agronex.id',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'phone' => '085862319524',
+        ])->assertCreated();
+
+        $token = $reg->json('data.token');
+        $orgId = $reg->json('data.organization.id');
+        $this->withToken($token)->postJson('/api/v1/farms', [
+            'organization_id' => $orgId,
+            'name' => 'Kebun WA',
+        ])->assertCreated();
+
+        // 3. Perintah cepat LAPORAN via POST Webhook Fonnte
+        $lapRes = $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319524',
+            'message' => 'LAPORAN',
+            'name' => 'Petani WA Bot',
+        ])->assertOk();
+
+        $this->assertSame('sent', $lapRes->json('data.delivery_status'));
+        $this->assertStringContainsString('LAPORAN HARIAN KEBUN', (string) $lapRes->json('data.reply'));
+
+        // 4. Pertanyaan bebas agronomi -> dijawab AI TERRA & dikirim balik via Fonnte
+        $aiRes = $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319524',
+            'message' => 'Berapa kelembapan tanah yang baik untuk cabai?',
+        ])->assertOk();
+
+        $this->assertSame('sent', $aiRes->json('data.delivery_status'));
+        $this->assertStringContainsString('45-65%', (string) $aiRes->json('data.reply'));
+    }
+}
