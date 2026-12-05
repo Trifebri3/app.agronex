@@ -138,4 +138,54 @@ class WaterSensor00101ApiTest extends TestCase
         $this->assertStringContainsString('text/csv', (string) $csvRes->headers->get('Content-Type'));
         $this->assertStringContainsString('water_tds', $csvRes->getContent());
     }
+
+    public function test_envirosense_agronex_env_001_firmware_payload_is_normalized_and_synced_to_dummy1(): void
+    {
+        $device = Device::query()->where('device_code', 'AGRONEX-ENV-001')->first();
+        $this->assertNotNull($device);
+
+        $res = $this->postJson('/api/v1/iot/devices/AGRONEX-ENV-001/ingest', [
+            'device_id' => 'AGRONEX-ENV-001',
+            'mode' => 'OUTDOOR',
+            'data_source' => 'SIMULATED',
+            'suhu' => 34.2,
+            'kelembapan' => 86.5,
+            'tekanan' => 1008.4,
+            'cahaya' => 48500.0,
+            'kecepatan_angin' => 11.4,
+            'curah_hujan' => 5.2,
+            'status_hujan' => 'RAIN',
+            'simulation' => true,
+        ], ['X-Device-Token' => 'agronex_env_001_dummy1'])->assertCreated();
+
+        $res->assertJsonPath('data.device.device_code', 'AGRONEX-ENV-001')
+            ->assertJsonPath('data.ingestion.measurements_saved', 6)
+            ->assertJsonPath('data.normalized_readings.air_temperature', 34.2)
+            ->assertJsonPath('data.normalized_readings.air_humidity', 86.5)
+            ->assertJsonPath('data.normalized_readings.air_pressure', 1008.4)
+            ->assertJsonPath('data.normalized_readings.light_intensity', 48500)
+            ->assertJsonPath('data.normalized_readings.wind_speed', 11.4)
+            ->assertJsonPath('data.normalized_readings.rainfall', 5.2)
+            ->assertJsonPath('data.environment_analysis.status', 'Segera Tangani')
+            ->assertJsonPath('data.edge_decision.status_hujan', 'RAIN');
+
+        // Verifikasi langsung masuk ke Keputusan Cepat akun dummy1@agronex.id
+        $login = $this->postJson('/api/v1/auth/login', [
+            'email' => 'dummy1@agronex.id',
+            'password' => '1',
+        ])->assertOk();
+        $userToken = $login->json('data.token');
+
+        $quick = $this->withToken($userToken)->postJson('/api/v1/field-decision/quick', [
+            'farm_id' => $device->farm_id,
+            'plot_id' => $device->plot_id,
+            'crop_name' => 'Cabai Merah',
+            'age_value' => 1,
+            'age_unit' => 'weeks',
+            'plant_count' => 2400,
+        ])->assertOk();
+
+        $this->assertEquals(34.2, $quick->json('data.keputusan_lingkungan.suhu_udara'));
+        $this->assertEquals(86.5, $quick->json('data.keputusan_lingkungan.kelembapan_udara'));
+    }
 }

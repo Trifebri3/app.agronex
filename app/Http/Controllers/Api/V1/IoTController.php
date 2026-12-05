@@ -207,12 +207,21 @@ class IoTController extends Controller
             ], 401);
         }
 
+        $device->load(['deviceType:id,code,name']);
+        $deviceTypeCode = strtoupper((string) ($device->deviceType?->code ?? ''));
+        $defaultTempCode = match ($deviceTypeCode) {
+            'ENVIROSENSE' => 'air_temperature',
+            'SOILSENSE' => 'soil_temperature',
+            default => 'water_temperature',
+        };
+
         $rawReadings = is_array($request->input('readings')) ? $request->input('readings') : [];
         $flatCandidates = $request->except([
             'readings', 'event_id', 'measured_at', 'battery_level', 'battery',
             'signal_strength', 'rssi', 'uptime_seconds', 'uptime', 'token', 'api_key',
             'device_id', 'ph_raw', 'tds_raw', 'turbidity_raw', 'turbidity_voltage',
             'decision_priority', 'decision_title', 'decision_explanation', 'decision_actions', 'demo_mode',
+            'mode', 'data_source', 'status_hujan', 'simulation',
         ]);
 
         $aliasMap = [
@@ -227,10 +236,12 @@ class IoTController extends Controller
             'do' => 'dissolved_oxygen',
             'oxygen' => 'dissolved_oxygen',
             'dissolved_oxygen' => 'dissolved_oxygen',
-            'temp' => 'water_temperature',
-            'temperature_c' => 'water_temperature',
-            'suhu' => 'water_temperature',
+            'temp' => $defaultTempCode,
+            'temperature' => $defaultTempCode,
+            'temperature_c' => $defaultTempCode,
+            'suhu' => $defaultTempCode,
             'suhu_air' => 'water_temperature',
+            'suhu_udara' => 'air_temperature',
             'water_temp' => 'water_temperature',
             'water_temperature' => 'water_temperature',
             'turbidity' => 'water_turbidity',
@@ -247,7 +258,25 @@ class IoTController extends Controller
             'soil_temperature' => 'soil_temperature',
             'air_temperature' => 'air_temperature',
             'air_humidity' => 'air_humidity',
+            'kelembapan' => 'air_humidity',
+            'humidity' => 'air_humidity',
+            'rh' => 'air_humidity',
+            'tekanan' => 'air_pressure',
+            'pressure' => 'air_pressure',
+            'air_pressure' => 'air_pressure',
+            'cahaya' => 'light_intensity',
+            'lux' => 'light_intensity',
+            'light' => 'light_intensity',
+            'light_lux' => 'light_intensity',
             'light_intensity' => 'light_intensity',
+            'kecepatan_angin' => 'wind_speed',
+            'angin' => 'wind_speed',
+            'wind' => 'wind_speed',
+            'wind_speed' => 'wind_speed',
+            'curah_hujan' => 'rainfall',
+            'hujan' => 'rainfall',
+            'rain' => 'rainfall',
+            'rainfall' => 'rainfall',
         ];
 
         $normalizedReadings = [];
@@ -275,7 +304,7 @@ class IoTController extends Controller
 
         if ($normalizedReadings === []) {
             return response()->json([
-                'message' => 'Minimal satu nilai pembacaan sensor numerik wajib dikirim (contoh: temperature_c, ph, ph_demo_estimate, tds_ppm, turbidity_demo_index).',
+                'message' => 'Minimal satu nilai pembacaan sensor numerik wajib dikirim (contoh: suhu, kelembapan, tekanan, cahaya, kecepatan_angin, curah_hujan, ph, tds_ppm).',
             ], 422);
         }
 
@@ -291,6 +320,10 @@ class IoTController extends Controller
             'decision_explanation' => $request->input('decision_explanation'),
             'decision_actions' => $request->input('decision_actions'),
             'demo_mode' => $request->input('demo_mode'),
+            'mode' => $request->input('mode'),
+            'data_source' => $request->input('data_source'),
+            'status_hujan' => $request->input('status_hujan'),
+            'simulation' => $request->input('simulation'),
         ], fn ($v): bool => $v !== null);
 
         $payload = [
@@ -322,6 +355,7 @@ class IoTController extends Controller
                 'device' => [
                     'device_code' => $device->device_code,
                     'device_name' => $device->device_name,
+                    'device_type' => $device->deviceType?->code,
                     'status' => $device->status,
                     'farm_name' => $device->farm?->name,
                     'plot_name' => $device->plot?->name,
@@ -330,7 +364,8 @@ class IoTController extends Controller
                 'ingestion' => $result,
                 'normalized_readings' => $normalizedReadings,
                 'edge_decision' => $edgeMeta !== [] ? $edgeMeta : null,
-                'water_analysis' => $this->analyzeWaterReadings($normalizedReadings),
+                'water_analysis' => $deviceTypeCode === 'ENVIROSENSE' ? null : $this->analyzeWaterReadings($normalizedReadings),
+                'environment_analysis' => $deviceTypeCode === 'ENVIROSENSE' ? $this->analyzeEnvironmentReadings($normalizedReadings) : null,
             ],
         ], $result['status'] === 'duplicate' ? 200 : 201);
     }
@@ -398,9 +433,64 @@ class IoTController extends Controller
                 ],
                 'latest_readings' => $latestList,
                 'edge_decision' => $device->metadata['last_edge_payload'] ?? null,
-                'water_analysis' => $this->analyzeWaterReadings($valuesMap),
+                'water_analysis' => strtoupper((string) ($device->deviceType?->code ?? '')) === 'ENVIROSENSE'
+                    ? null
+                    : $this->analyzeWaterReadings($valuesMap),
+                'environment_analysis' => strtoupper((string) ($device->deviceType?->code ?? '')) === 'ENVIROSENSE'
+                    ? $this->analyzeEnvironmentReadings($valuesMap)
+                    : null,
             ],
         ]);
+    }
+
+    /**
+     * @param  array<string, float>  $readings
+     * @return array{status: string, warnings: array<int, string>, actions: array<int, string>}
+     */
+    protected function analyzeEnvironmentReadings(array $readings): array
+    {
+        $warnings = [];
+        $actions = [];
+
+        if (isset($readings['air_temperature'])) {
+            $t = $readings['air_temperature'];
+            if ($t > 33) {
+                $warnings[] = "Suhu udara tinggi ({$t} °C).";
+                $actions[] = 'Hindari penyemprotan pupuk daun di jam terik; aktifkan naungan atau misting singkat.';
+            } elseif ($t < 16) {
+                $actions[] = "Suhu udara sejuk ({$t} °C): lakukan penyiraman setelah matahari naik pukul 07:30 WIB.";
+            } else {
+                $actions[] = "Suhu udara nyaman ({$t} °C) untuk fotosintesis tanaman.";
+            }
+        }
+
+        if (isset($readings['air_humidity']) && $readings['air_humidity'] > 84) {
+            $warnings[] = "Kelembapan udara tinggi ({$readings['air_humidity']}%).";
+            $actions[] = 'Waspadai embun tepung/jamur daun: jaga sirkulasi udara dan hindari penyiraman tajuk sore hari.';
+        }
+
+        if (isset($readings['wind_speed']) && $readings['wind_speed'] > 10) {
+            $warnings[] = "Angin cukup kencang ({$readings['wind_speed']} m/s).";
+            $actions[] = 'Tunda penyemprotan pestisida/pupuk daun agar semprotan tidak terbawa angin dan cek ajir tanaman.';
+        }
+
+        if (isset($readings['rainfall']) && $readings['rainfall'] > 0) {
+            $actions[] = "Terdeteksi hujan ({$readings['rainfall']} mm): tunda jadwal penyiraman otomatis dan cek drainase bedengan.";
+        }
+
+        if ($actions === []) {
+            $actions[] = 'Data stasiun cuaca EnviroSense terekam dengan baik dan tersinkron ke Monitoring serta Keputusan Cepat.';
+        }
+
+        $status = count($warnings) >= 2
+            ? 'Segera Tangani'
+            : (count($warnings) === 1 ? 'Perlu Penyesuaian' : 'Aman');
+
+        return [
+            'status' => $status,
+            'warnings' => $warnings,
+            'actions' => $actions,
+        ];
     }
 
     /**

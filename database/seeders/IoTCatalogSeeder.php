@@ -41,7 +41,9 @@ class IoTCatalogSeeder extends Seeder
             ['code' => 'dissolved_oxygen', 'name' => 'Oksigen Terlarut (DO)', 'unit' => 'mg/L', 'min_normal' => 5.0, 'max_normal' => 10.0, 'description' => 'Kadar oksigen terlarut pada tangki air/nutrisi.'],
             ['code' => 'air_temperature', 'name' => 'Suhu Udara', 'unit' => '°C', 'min_normal' => 18, 'max_normal' => 33, 'description' => 'Suhu lingkungan kanopi tanaman.'],
             ['code' => 'air_humidity', 'name' => 'Kelembapan Udara', 'unit' => '%', 'min_normal' => 50, 'max_normal' => 85, 'description' => 'Kelembapan relatif (RH) udara lahan.'],
+            ['code' => 'air_pressure', 'name' => 'Tekanan Udara', 'unit' => 'hPa', 'min_normal' => 980, 'max_normal' => 1030, 'description' => 'Tekanan atmosfer barometrik di lokasi kebun.'],
             ['code' => 'light_intensity', 'name' => 'Intensitas Cahaya', 'unit' => 'lux', 'min_normal' => 5000, 'max_normal' => 85000, 'description' => 'Intensitas radiasi cahaya di lahan/greenhouse.'],
+            ['code' => 'wind_speed', 'name' => 'Kecepatan Angin', 'unit' => 'm/s', 'min_normal' => 0, 'max_normal' => 15, 'description' => 'Kecepatan tiupan angin di area kebun.'],
             ['code' => 'rainfall', 'name' => 'Curah Hujan', 'unit' => 'mm', 'min_normal' => 0, 'max_normal' => 50, 'description' => 'Akumulasi curah hujan lokal.'],
         ];
 

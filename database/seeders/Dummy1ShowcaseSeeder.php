@@ -424,6 +424,7 @@ class Dummy1ShowcaseSeeder extends Seeder
 
         $devSoil = $this->upsertDevice($farm1, $plotA, $soilType, 'D1-SOIL-A01', 'SoilSense Blok A (Cabai)', 'wifi_mqtt', 91, -61);
         $devEnv = $this->upsertDevice($farm1, $plotB, $envType, 'D1-ENVIRO-B01', 'EnviroSense Greenhouse B', 'wifi_mqtt', 96, -55);
+        $devEnv001 = $this->upsertDevice($farm1, $plotA, $envType, 'AGRONEX-ENV-001', 'AGRONEX EnviroSense 001 (Weather Station Live)', 'wifi_mqtt', 100, -53, 'agronex_env_001_dummy1');
         $devWater = $this->upsertDevice($farm1, $plotB, $waterType, 'D1-WATER-B01', 'WaterSense Tangki AB-Mix', 'wifi_mqtt', 100, -52);
         $devWater00101 = $this->upsertDevice($farm1, $plotA, $waterType, '00101', 'Sensor Air 00101 (WaterSense Live)', 'wifi_mqtt', 100, -54, 'agronex_water_00101_dummy1');
         $devFerti = $this->upsertDevice($farm1, $plotB, $fertiType, 'D1-FERTI-CTRL01', 'Kontroler Irigasi & Fertigasi Utama', 'edge_sync', 100, -50);
