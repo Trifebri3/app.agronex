@@ -178,6 +178,258 @@ class IoTController extends Controller
         ], $result['status'] === 'duplicate' ? 200 : 201);
     }
 
+    /**
+     * Device-code ingestion endpoint designed for ESP32 / Arduino / Sensor Air (e.g. kode 00101).
+     * Accepts both nested `readings` and flat hardware keys (`ph`, `ec`, `tds`, `do`, `suhu`, `turbidity`, `level`).
+     */
+    public function ingestByDeviceCode(Request $request, string $deviceCode): JsonResponse
+    {
+        $plainToken = (string) (
+            $request->header('X-Device-Token')
+            ?: $request->bearerToken()
+            ?: $request->input('token')
+            ?: $request->input('api_key')
+            ?: ''
+        );
+
+        if ($plainToken === '') {
+            return response()->json([
+                'message' => 'Token perangkat wajib disertakan melalui header X-Device-Token, Authorization Bearer, atau field token.',
+            ], 401);
+        }
+
+        $device = $this->iotService->authenticateDeviceToken($plainToken);
+        if ($device === null || strtoupper($device->device_code) !== strtoupper(trim($deviceCode))) {
+            return response()->json([
+                'message' => "Kredensial perangkat tidak valid atau tidak cocok dengan kode perangkat {$deviceCode}.",
+            ], 401);
+        }
+
+        $rawReadings = is_array($request->input('readings')) ? $request->input('readings') : [];
+        $flatCandidates = $request->except([
+            'readings', 'event_id', 'measured_at', 'battery_level', 'battery',
+            'signal_strength', 'rssi', 'uptime_seconds', 'uptime', 'token', 'api_key',
+        ]);
+
+        $aliasMap = [
+            'ph' => 'water_ph',
+            'water_ph' => 'water_ph',
+            'ec' => 'water_ec',
+            'water_ec' => 'water_ec',
+            'tds' => 'water_tds',
+            'ppm' => 'water_tds',
+            'water_tds' => 'water_tds',
+            'do' => 'dissolved_oxygen',
+            'oxygen' => 'dissolved_oxygen',
+            'dissolved_oxygen' => 'dissolved_oxygen',
+            'temp' => 'water_temperature',
+            'suhu' => 'water_temperature',
+            'suhu_air' => 'water_temperature',
+            'water_temp' => 'water_temperature',
+            'water_temperature' => 'water_temperature',
+            'turbidity' => 'water_turbidity',
+            'kekeruhan' => 'water_turbidity',
+            'ntu' => 'water_turbidity',
+            'water_turbidity' => 'water_turbidity',
+            'level' => 'water_level',
+            'tinggi_air' => 'water_level',
+            'water_level' => 'water_level',
+            'soil_moisture' => 'soil_moisture',
+            'soil_ph' => 'soil_ph',
+            'soil_ec' => 'soil_ec',
+            'soil_temperature' => 'soil_temperature',
+            'air_temperature' => 'air_temperature',
+            'air_humidity' => 'air_humidity',
+            'light_intensity' => 'light_intensity',
+        ];
+
+        $normalizedReadings = [];
+        foreach (array_merge($flatCandidates, $rawReadings) as $key => $val) {
+            if (! is_numeric($val)) {
+                continue;
+            }
+            $lowerKey = strtolower(trim((string) $key));
+            $mapped = $aliasMap[$lowerKey] ?? $lowerKey;
+            $normalizedReadings[$mapped] = (float) $val;
+        }
+
+        if ($normalizedReadings === []) {
+            return response()->json([
+                'message' => 'Minimal satu nilai pembacaan sensor numerik wajib dikirim (contoh: ph, ec, tds, do, suhu, turbidity, level).',
+            ], 422);
+        }
+
+        $payload = [
+            'event_id' => $request->input('event_id'),
+            'measured_at' => $request->input('measured_at'),
+            'readings' => $normalizedReadings,
+            'battery_level' => $request->input('battery_level', $request->input('battery')),
+            'signal_strength' => $request->input('signal_strength', $request->input('rssi')),
+            'uptime_seconds' => $request->input('uptime_seconds', $request->input('uptime')),
+        ];
+
+        $result = $this->iotService->ingestTelemetry($device, $payload);
+        $device->load(['farm:id,name', 'plot:id,name']);
+
+        return response()->json([
+            'message' => $result['status'] === 'duplicate'
+                ? 'Payload duplikat diabaikan (proteksi replay aktif).'
+                : "Data perangkat {$device->device_code} ({$device->device_name}) berhasil diproses dan disinkronkan ke akun.",
+            'data' => [
+                'device' => [
+                    'device_code' => $device->device_code,
+                    'device_name' => $device->device_name,
+                    'status' => $device->status,
+                    'farm_name' => $device->farm?->name,
+                    'plot_name' => $device->plot?->name,
+                    'last_seen_at' => $device->last_seen_at?->toIso8601String(),
+                ],
+                'ingestion' => $result,
+                'normalized_readings' => $normalizedReadings,
+                'water_analysis' => $this->analyzeWaterReadings($normalizedReadings),
+            ],
+        ], $result['status'] === 'duplicate' ? 200 : 201);
+    }
+
+    /**
+     * Fetch latest readings & instant water analysis for a specific device code (e.g. 00101).
+     */
+    public function latestByDeviceCode(Request $request, string $deviceCode): JsonResponse
+    {
+        $plainToken = (string) (
+            $request->header('X-Device-Token')
+            ?: $request->bearerToken()
+            ?: $request->query('token')
+            ?: ''
+        );
+
+        if ($plainToken === '') {
+            return response()->json([
+                'message' => 'Token perangkat wajib disertakan melalui header X-Device-Token, Bearer, atau query ?token=...',
+            ], 401);
+        }
+
+        $device = $this->iotService->authenticateDeviceToken($plainToken);
+        if ($device === null || strtoupper($device->device_code) !== strtoupper(trim($deviceCode))) {
+            return response()->json([
+                'message' => "Kredensial perangkat tidak valid atau tidak cocok dengan kode perangkat {$deviceCode}.",
+            ], 401);
+        }
+
+        $device->load(['farm:id,name', 'plot:id,name', 'deviceType:id,code,name']);
+
+        $recent = $device->measurements()
+            ->with('parameter:id,code,name,unit,min_normal,max_normal')
+            ->orderByDesc('measured_at')
+            ->orderByDesc('id')
+            ->limit(60)
+            ->get()
+            ->unique('parameter_id')
+            ->values();
+
+        $valuesMap = [];
+        $latestList = $recent->map(function (SensorMeasurement $m) use (&$valuesMap): array {
+            $valuesMap[$m->parameter->code] = (float) $m->measured_value;
+
+            return [
+                'parameter_code' => $m->parameter->code,
+                'parameter_name' => $m->parameter->name,
+                'value' => (float) $m->measured_value,
+                'unit' => $m->unit,
+                'quality_status' => $m->quality_status,
+                'measured_at' => $m->measured_at->toIso8601String(),
+            ];
+        });
+
+        return response()->json([
+            'data' => [
+                'device' => [
+                    'device_code' => $device->device_code,
+                    'device_name' => $device->device_name,
+                    'device_type' => $device->deviceType?->name,
+                    'status' => $device->status,
+                    'farm_name' => $device->farm?->name,
+                    'plot_name' => $device->plot?->name,
+                    'last_seen_at' => $device->last_seen_at?->toIso8601String(),
+                ],
+                'latest_readings' => $latestList,
+                'water_analysis' => $this->analyzeWaterReadings($valuesMap),
+            ],
+        ]);
+    }
+
+    /**
+     * @param  array<string, float>  $readings
+     * @return array{status: string, warnings: array<int, string>, actions: array<int, string>}
+     */
+    protected function analyzeWaterReadings(array $readings): array
+    {
+        $warnings = [];
+        $actions = [];
+
+        if (isset($readings['water_ph'])) {
+            $ph = $readings['water_ph'];
+            if ($ph < 5.5) {
+                $warnings[] = "pH air terlalu asam ({$ph}).";
+                $actions[] = 'Naikkan pH air menuju 6,0–6,5 menggunakan pH Up atau aerasi sebelum menyiram/melarutkan pupuk.';
+            } elseif ($ph > 7.2) {
+                $warnings[] = "pH air terlalu basa ({$ph}).";
+                $actions[] = 'Turunkan pH air menuju 6,0–6,5 menggunakan asam sitrat / pH Down agar unsur hara tidak mengendap.';
+            } else {
+                $actions[] = "pH air ideal ({$ph}): aman langsung digunakan untuk penyiraman dan fertigasi.";
+            }
+        }
+
+        if (isset($readings['water_ec'])) {
+            $ec = $readings['water_ec'];
+            if ($ec > 2.6) {
+                $warnings[] = "Kepekatan EC air tinggi ({$ec} mS/cm).";
+                $actions[] = 'Tambahkan air baku bersih untuk mengencerkan larutan nutrisi hingga di bawah 2,2 mS/cm.';
+            } else {
+                $actions[] = "EC air terukur {$ec} mS/cm (dalam rentang aman).";
+            }
+        }
+
+        if (isset($readings['water_tds'])) {
+            $tds = $readings['water_tds'];
+            if ($tds > 1400) {
+                $warnings[] = "Kadar TDS tinggi ({$tds} ppm).";
+                $actions[] = 'Encerkan tandon nutrisi dengan air bersih agar akar tanaman tidak stres garam.';
+            } else {
+                $actions[] = "TDS air terukur {$tds} ppm (aman untuk tanaman).";
+            }
+        }
+
+        if (isset($readings['dissolved_oxygen']) && $readings['dissolved_oxygen'] < 5.0) {
+            $warnings[] = "Oksigen terlarut rendah ({$readings['dissolved_oxygen']} mg/L).";
+            $actions[] = 'Nyalakan aerator / sirkulasi pompa pada tandon air untuk menaikkan oksigen terlarut.';
+        }
+
+        if (isset($readings['water_turbidity']) && $readings['water_turbidity'] > 25) {
+            $warnings[] = "Air terdeteksi keruh ({$readings['water_turbidity']} NTU).";
+            $actions[] = 'Bersihkan filter tandon dan endapkan air baku agar selang irigasi tetes tidak tersumbat.';
+        }
+
+        if (isset($readings['water_level']) && $readings['water_level'] < 20) {
+            $warnings[] = "Ketinggian air tandon menipis ({$readings['water_level']}%).";
+            $actions[] = 'Segera isi ulang tandon air sebelum jadwal penyiraman berikutnya berjalan.';
+        }
+
+        if ($actions === []) {
+            $actions[] = 'Data air terekam dengan baik dan terhubung ke dasbor Monitoring serta Keputusan Cepat.';
+        }
+
+        $status = count($warnings) >= 2
+            ? 'Segera Tangani'
+            : (count($warnings) === 1 ? 'Perlu Penyesuaian' : 'Aman');
+
+        return [
+            'status' => $status,
+            'warnings' => $warnings,
+            'actions' => $actions,
+        ];
+    }
+
     public function farmMeasurements(Request $request, Farm $farm): JsonResponse
     {
         Gate::authorize('view', $farm);
@@ -189,6 +441,7 @@ class IoTController extends Controller
             ->where('farm_id', $farm->id)
             ->where('measured_at', '>=', now()->subHours($hours))
             ->orderByDesc('measured_at')
+            ->orderByDesc('id')
             ->limit(400)
             ->get();
 

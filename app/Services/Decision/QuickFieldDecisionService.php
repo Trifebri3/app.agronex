@@ -114,15 +114,18 @@ class QuickFieldDecisionService
             ->with('parameter:id,code')
             ->where('farm_id', $farm->id)
             ->orderByDesc('measured_at')
+            ->orderByDesc('id')
             ->limit(80);
 
         $iotRows = $iotQuery->get()->unique('parameter_id');
         $iotCount = 0;
+        $iotMeasuredAt = [];
 
         foreach ($iotRows as $row) {
             $code = $row->parameter?->code;
             if ($code !== null && array_key_exists($code, $values)) {
                 $values[$code] = (float) $row->measured_value;
+                $iotMeasuredAt[$code] = $row->measured_at;
                 $iotCount++;
             }
         }
@@ -159,8 +162,11 @@ class QuickFieldDecisionService
             $averages = $session->summary_stats['averages'] ?? [];
             foreach ($averages as $metric => $avgVal) {
                 if (is_numeric($avgVal) && array_key_exists($metric, $values)) {
-                    // Data survei portable terbaru di blok menjadi acuan utama bila tersedia
-                    $values[$metric] = round((float) $avgVal, 2);
+                    // Gunakan data terbaru: jika sensor IoT real-time lebih baru dari sesi Portable, prioritaskan IoT!
+                    $iotTime = $iotMeasuredAt[$metric] ?? null;
+                    if ($iotTime === null || ($session->updated_at !== null && $session->updated_at->greaterThan($iotTime))) {
+                        $values[$metric] = round((float) $avgVal, 2);
+                    }
                 }
             }
 

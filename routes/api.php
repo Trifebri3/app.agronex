@@ -37,6 +37,8 @@ Route::prefix('v1')->group(function (): void {
 
     // Device-authenticated IoT Telemetry Ingestion (ESP32 / MQTT / Edge Gateway)
     Route::post('/iot/v1/telemetry', [IoTController::class, 'ingestTelemetry']);
+    Route::post('/iot/devices/{deviceCode}/ingest', [IoTController::class, 'ingestByDeviceCode']);
+    Route::get('/iot/devices/{deviceCode}/latest', [IoTController::class, 'latestByDeviceCode']);
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         // Authentication & Profile

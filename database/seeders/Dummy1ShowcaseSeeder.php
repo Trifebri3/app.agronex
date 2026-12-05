@@ -425,6 +425,7 @@ class Dummy1ShowcaseSeeder extends Seeder
         $devSoil = $this->upsertDevice($farm1, $plotA, $soilType, 'D1-SOIL-A01', 'SoilSense Blok A (Cabai)', 'wifi_mqtt', 91, -61);
         $devEnv = $this->upsertDevice($farm1, $plotB, $envType, 'D1-ENVIRO-B01', 'EnviroSense Greenhouse B', 'wifi_mqtt', 96, -55);
         $devWater = $this->upsertDevice($farm1, $plotB, $waterType, 'D1-WATER-B01', 'WaterSense Tangki AB-Mix', 'wifi_mqtt', 100, -52);
+        $devWater00101 = $this->upsertDevice($farm1, $plotA, $waterType, '00101', 'Sensor Air 00101 (WaterSense Live)', 'wifi_mqtt', 100, -54, 'agronex_water_00101_dummy1');
         $devFerti = $this->upsertDevice($farm1, $plotB, $fertiType, 'D1-FERTI-CTRL01', 'Kontroler Irigasi & Fertigasi Utama', 'edge_sync', 100, -50);
 
         if (SensorMeasurement::query()->where('farm_id', $farm1->id)->count() === 0) {
@@ -719,6 +720,7 @@ class Dummy1ShowcaseSeeder extends Seeder
         string $connectivity,
         float $battery,
         int $signal,
+        ?string $fixedToken = null,
     ): Device {
         $device = Device::query()->updateOrCreate(
             ['device_code' => $code],
@@ -735,7 +737,17 @@ class Dummy1ShowcaseSeeder extends Seeder
             ],
         );
 
-        if ($device->credentials()->count() === 0) {
+        if ($fixedToken !== null) {
+            DeviceCredential::query()->firstOrCreate(
+                [
+                    'device_id' => $device->id,
+                    'credential_hash' => hash('sha256', $fixedToken),
+                ],
+                [
+                    'credential_type' => 'api_token',
+                ],
+            );
+        } elseif ($device->credentials()->count() === 0) {
             DeviceCredential::query()->create([
                 'device_id' => $device->id,
                 'credential_type' => 'device_token',
