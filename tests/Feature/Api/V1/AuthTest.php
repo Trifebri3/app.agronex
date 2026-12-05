@@ -94,4 +94,15 @@ class AuthTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'auth.login_failed']);
     }
+
+    public function test_public_showcase_bypass_authenticates_only_dummy1_demo_account(): void
+    {
+        User::factory()->create(['email' => 'dummy1@agronex.id', 'name' => 'dummy1']);
+
+        $res = $this->postJson('/api/v1/auth/showcase-bypass')
+            ->assertOk()
+            ->assertJsonPath('data.user.email', 'dummy1@agronex.id');
+
+        $this->assertNotEmpty($res->json('data.token'));
+    }
 }

@@ -89,6 +89,14 @@ export interface Bed {
   description: string | null;
 }
 
+export interface PolygonGeometry {
+  type: 'Polygon';
+  coordinates: Array<[number, number]>;
+  color?: string;
+  area_m2?: number;
+  perimeter_m?: number;
+}
+
 export interface Plot {
   id: string;
   farm_id: string;
@@ -97,6 +105,7 @@ export interface Plot {
   area_unit: string;
   soil_type: string | null;
   soil_description: string | null;
+  geometry?: PolygonGeometry | null;
   status: PlotStatus;
   beds_count?: number;
   crop_cycles_count?: number;
@@ -111,6 +120,7 @@ export interface Farm {
   location: string | null;
   latitude: number | null;
   longitude: number | null;
+  geometry?: PolygonGeometry | null;
   area: number | null;
   area_unit: string;
   elevation: number | null;
@@ -227,6 +237,77 @@ export interface AuditLogItem {
   metadata: Record<string, unknown> | null;
   user?: User;
   created_at: string;
+}
+
+export type TransactionType = 'expense' | 'income';
+export type TransactionCategory =
+  | 'fertilizer'
+  | 'labor'
+  | 'seed'
+  | 'pesticide'
+  | 'irrigation_energy'
+  | 'equipment'
+  | 'packaging_transport'
+  | 'harvest_sales'
+  | 'other';
+
+export interface FarmTransaction {
+  id: string;
+  farm_id: string;
+  plot_id: string | null;
+  crop_cycle_id: string | null;
+  created_by: string;
+  transaction_type: TransactionType;
+  category: TransactionCategory;
+  title: string;
+  description: string | null;
+  transaction_date: string;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  amount: number;
+  payment_method: string;
+  vendor_or_worker: string | null;
+  notes: string | null;
+  plot?: { id: string; name: string } | null;
+  crop_cycle?: { id: string; crop?: { name: string } } | null;
+  creator?: { id: string; name: string } | null;
+}
+
+export interface FarmFinanceAnalytics {
+  summary: {
+    total_expense: number;
+    total_income: number;
+    net_profit: number;
+    roi_percent: number | null;
+    total_area_ha: number | null;
+    cost_per_hectare: number | null;
+    transactions_count: number;
+  };
+  by_category: Array<{
+    category: TransactionCategory;
+    label: string;
+    total: number;
+    count: number;
+    share_percent: number;
+  }>;
+  by_plot: Array<{
+    plot_id: string | null;
+    plot_name: string;
+    area_m2: number | null;
+    expense: number;
+    income: number;
+    net: number;
+    transactions_count: number;
+    cost_per_m2: number | null;
+  }>;
+  monthly_trend: Array<{
+    month: string;
+    expense: number;
+    income: number;
+    net: number;
+  }>;
+  insights: string[];
 }
 
 export interface DashboardSummary {

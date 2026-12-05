@@ -1,9 +1,11 @@
-const CACHE_NAME = 'agronex-shell-v1';
+const CACHE_NAME = 'agronex-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg',
+  '/logo.png',
+  '/favicon.ico',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {

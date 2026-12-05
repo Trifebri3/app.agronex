@@ -3,25 +3,60 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
+  Bot,
   Calendar,
+  ChevronRight,
   CloudOff,
+  Cpu,
+  Droplets,
   Grid2x2,
   MapPin,
   Plus,
+  RefreshCw,
+  Sparkles,
   Sprout,
 } from 'lucide-react';
 import { apiRequest } from '@/services/apiClient';
 import { readOfflineCache, writeOfflineCache } from '@/offline/db';
 import { useOfflineSync } from '@/offline/useOfflineSync';
+import { useAuth } from '@/app/AuthContext';
 import { ACTIVITY_TYPE_LABELS, GROWTH_STAGE_LABELS } from '@/utils/labels';
-import type { DashboardSummary } from '@/types/api';
+import type { CropCycle, DashboardSummary } from '@/types/api';
 
 const CACHE_KEY = 'dashboard_summary_v1';
 
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 11) {
+    return 'Selamat Pagi';
+  }
+  if (hour < 15) {
+    return 'Selamat Siang';
+  }
+  if (hour < 18) {
+    return 'Selamat Sore';
+  }
+  return 'Selamat Malam';
+}
+
+function getCycleProgress(cycle: CropCycle): number | null {
+  if (!cycle.expected_harvest_date) {
+    return null;
+  }
+  const start = new Date(cycle.planting_date).getTime();
+  const end = new Date(cycle.expected_harvest_date).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
+    return null;
+  }
+  const totalDays = Math.max(1, Math.round((end - start) / 86_400_000));
+  return Math.min(100, Math.max(4, Math.round((cycle.age_days / totalDays) * 100)));
+}
+
 export function DashboardPage() {
+  const { auth } = useAuth();
   const { pendingCount, isOnline } = useOfflineSync();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isRefetching, refetch, error } = useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: async () => {
       try {
@@ -40,26 +75,38 @@ export function DashboardPage() {
     },
   });
 
+  const firstName = auth?.user.name.split(' ')[0] ?? 'Petani';
+
   if (isLoading) {
     return (
       <div className="space-y-4 animate-pulse">
-        <div className="h-8 w-56 bg-slate-200 rounded-lg" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="h-32 bg-emerald-100/60 rounded-3xl" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-28 bg-white rounded-2xl border border-slate-200" />
+            <div key={n} className="h-24 bg-white rounded-2xl border border-slate-200" />
           ))}
         </div>
+        <div className="h-56 bg-white rounded-2xl border border-slate-200" />
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="bg-white rounded-2xl border border-red-200 p-6 text-sm text-red-700">
-        Gagal memuat ringkasan dasbor.{' '}
-        {isOnline
-          ? 'Silakan muat ulang halaman dan coba lagi.'
-          : 'Belum ada data dasbor tersimpan untuk mode offline.'}
+      <div className="bg-white rounded-2xl border border-red-200 p-6 text-sm text-red-700 space-y-3">
+        <p>
+          Gagal memuat ringkasan dasbor.{' '}
+          {isOnline
+            ? 'Silakan ketuk tombol muat ulang di bawah.'
+            : 'Belum ada data dasbor tersimpan untuk mode offline.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="tap-scale inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Muat Ulang
+        </button>
       </div>
     );
   }
@@ -67,192 +114,243 @@ export function DashboardPage() {
   const { metrics, active_crop_cycles, recent_activities } = data;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ringkasan Operasional Lahan</h1>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Pantau lahan, plot, umur tanaman (HST), fase pertumbuhan, dan aktivitas lapangan secara terpadu.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/farms"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-          >
-            <Plus className="w-4 h-4 text-emerald-600" />
-            Kelola Lahan
-          </Link>
-          <Link
-            to="/crop-cycles"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
-          >
-            <Sprout className="w-4 h-4" />
-            Mulai Siklus Tanam
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-5 lg:space-y-6">
+      {/* Native Hero Greeting Card */}
+      <section className="rounded-3xl bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-600 text-white p-5 sm:p-6 shadow-sm relative overflow-hidden">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-100">
+              {getGreeting()}, {firstName}
+            </p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight mt-0.5">
+              Ringkasan Operasional TERRA
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-50/90 mt-1">
+              {metrics.farms_count} lahan aktif · {metrics.active_crop_cycles_count} siklus tanam berjalan
+            </p>
+          </div>
 
-      {/* Kartu KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              title="Segarkan Data"
+              className="tap-scale w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefetching ? 'animate-spin' : ''}`} />
+            </button>
+            <Link
+              to="/crop-cycles"
+              className="tap-scale inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white text-emerald-800 shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              Mulai Siklus
+            </Link>
+          </div>
+        </div>
+
+        {/* Mobile & Desktop Quick Action Chips */}
+        <div className="relative z-10 mt-4 pt-3.5 border-t border-white/15 grid grid-cols-4 gap-2">
+          {[
+            { to: '/monitoring', label: 'Sensor IoT', icon: Cpu },
+            { to: '/automation', label: 'Otomasi', icon: Droplets },
+            { to: '/ai-assistant', label: 'AI & Kamera', icon: Bot },
+            { to: '/recommendations', label: 'ACRE', icon: Sparkles },
+          ].map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              className="tap-scale flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl bg-white/12 hover:bg-white/20 text-[11px] font-semibold text-white text-center"
+            >
+              <Icon className="w-4 h-4" />
+              <span className="truncate max-w-full">{label}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Kartu KPI 2x2 di HP, 4 kolom di Desktop */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Link
+          to="/farms"
+          className="tap-scale bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs hover:border-emerald-300"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Lahan / Kebun</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Lahan</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
               <MapPin className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-3 text-3xl font-bold text-slate-900">{metrics.farms_count}</p>
-          <p className="mt-1 text-xs text-slate-500">Di {metrics.organizations_count} organisasi</p>
-        </div>
+          <p className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-slate-900">{metrics.farms_count}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">{metrics.organizations_count} organisasi</p>
+        </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+        <Link
+          to="/farms"
+          className="tap-scale bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs hover:border-emerald-300"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Plot / Blok</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Plot / Blok</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
               <Grid2x2 className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-3 text-3xl font-bold text-slate-900">{metrics.plots_count}</p>
-          <p className="mt-1 text-xs text-slate-500">Blok lahan terkelola</p>
-        </div>
+          <p className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-slate-900">{metrics.plots_count}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">Blok terkelola</p>
+        </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+        <Link
+          to="/crop-cycles"
+          className="tap-scale bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs hover:border-emerald-300"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Siklus Aktif</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Siklus Aktif</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
               <Sprout className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-3 text-3xl font-bold text-slate-900">{metrics.active_crop_cycles_count}</p>
-          <p className="mt-1 text-xs text-slate-500">Pelacakan umur tanaman otomatis</p>
-        </div>
+          <p className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-slate-900">{metrics.active_crop_cycles_count}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">Hitung HST otomatis</p>
+        </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+        <Link
+          to="/offline-queue"
+          className="tap-scale bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs hover:border-emerald-300"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Observasi (7 Hari)</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Observasi 7h</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
               <Activity className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-3 text-3xl font-bold text-slate-900">{metrics.observations_last_7_days}</p>
-          <p className="mt-1 text-xs text-slate-500">
-            {pendingCount > 0 ? `${pendingCount} menunggu sinkron offline` : 'Semua catatan tersinkronisasi'}
+          <p className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-slate-900">{metrics.observations_last_7_days}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {pendingCount > 0 ? `${pendingCount} antre offline` : 'Semua tersinkron'}
           </p>
-        </div>
+        </Link>
       </div>
 
       {pendingCount > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-amber-900 text-sm">
-            <CloudOff className="w-5 h-5 shrink-0" />
+        <Link
+          to="/offline-queue"
+          className="tap-scale bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 text-amber-900 text-xs sm:text-sm">
+            <CloudOff className="w-5 h-5 shrink-0 text-amber-700" />
             <span>
-              Terdapat <strong>{pendingCount}</strong> catatan lapangan offline di perangkat yang menunggu sinkronisasi.
+              <strong>{pendingCount} catatan offline</strong> menunggu sinkronisasi ke server.
             </span>
           </div>
-          <Link
-            to="/offline-queue"
-            className="text-xs font-semibold text-amber-900 underline underline-offset-2"
-          >
-            Lihat Antrean Offline
-          </Link>
-        </div>
+          <ChevronRight className="w-4 h-4 text-amber-700 shrink-0" />
+        </Link>
       )}
 
       {/* Konten 2 Kolom */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Siklus Tanam Aktif */}
-        <section className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <section className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Siklus Tanam Aktif</h2>
-              <p className="text-xs text-slate-500">Umur tanaman dihitung otomatis dari tanggal tanam (HST).</p>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">Siklus Tanam Aktif</h2>
+              <p className="text-[11px] text-slate-500">Ketuk kartu untuk catat observasi &amp; foto</p>
             </div>
             <Link
               to="/crop-cycles"
               className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
             >
-              Lihat semua <ArrowRight className="w-3.5 h-3.5" />
+              Semua <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {active_crop_cycles.length === 0 ? (
             <div className="p-8 text-center">
               <Sprout className="w-9 h-9 text-slate-300 mx-auto" />
-              <p className="mt-3 text-sm font-medium text-slate-700">Belum ada siklus tanam aktif</p>
+              <p className="mt-3 text-sm font-semibold text-slate-700">Belum ada siklus tanam aktif</p>
               <p className="mt-1 text-xs text-slate-500">
-                Tambahkan lahan dan plot terlebih dahulu, lalu mulai siklus tanam untuk melacak umur dan observasi.
+                Tambahkan lahan dan plot, lalu mulai siklus tanam untuk melacak umur HST.
               </p>
               <Link
                 to="/farms"
-                className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                className="tap-scale mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white"
               >
-                Buka Lahan & Plot
+                Buka Lahan &amp; Plot
               </Link>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {active_crop_cycles.map((cycle) => (
-                <Link
-                  key={cycle.id}
-                  to={`/crop-cycles/${cycle.id}`}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50/80 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-slate-900">
-                        {cycle.crop?.name ?? 'Tanaman'}
+              {active_crop_cycles.map((cycle) => {
+                const progress = getCycleProgress(cycle);
+                return (
+                  <Link
+                    key={cycle.id}
+                    to={`/crop-cycles/${cycle.id}`}
+                    className="tap-scale block px-4 sm:px-5 py-4 hover:bg-slate-50/80"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-slate-900 truncate">
+                          {cycle.crop?.name ?? 'Tanaman'}
+                          {cycle.variety ? ` · ${cycle.variety.variety_name}` : ''}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                          {cycle.farm?.name} · {cycle.plot?.name} · Tanam {cycle.planting_date}
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                        {cycle.age_days} HST
                       </span>
-                      {cycle.variety && (
-                        <span className="text-xs text-slate-500">· {cycle.variety.variety_name}</span>
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-3">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700">
+                        {GROWTH_STAGE_LABELS[cycle.growth_stage]}
+                      </span>
+                      {progress !== null && (
+                        <div className="flex items-center gap-2 flex-1 max-w-[160px]">
+                          <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-semibold text-slate-500">{progress}%</span>
+                        </div>
                       )}
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {cycle.farm?.name} · {cycle.plot?.name} · Tanam {cycle.planting_date}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                      {cycle.age_days} HST
-                    </span>
-                    <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
-                      {GROWTH_STAGE_LABELS[cycle.growth_stage]}
-                    </span>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>
 
         {/* Aktivitas Lapangan Terbaru */}
-        <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200">
-            <h2 className="text-base font-semibold text-slate-900">Aktivitas Lapangan Terbaru</h2>
-            <p className="text-xs text-slate-500">Catatan tindakan terbaru di seluruh lahan</p>
+        <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">Aktivitas Terbaru</h2>
+            <p className="text-[11px] text-slate-500">Jurnal tindakan lapangan terakhir</p>
           </div>
 
           {recent_activities.length === 0 ? (
             <div className="p-8 text-center">
               <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="mt-2 text-sm text-slate-600">Belum ada aktivitas lapangan tercatat.</p>
+              <p className="mt-2 text-xs text-slate-500">Belum ada aktivitas lapangan tercatat.</p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
               {recent_activities.map((activity) => (
-                <div key={activity.id} className="px-5 py-3.5">
+                <div key={activity.id} className="px-4 sm:px-5 py-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                    <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wide">
                       {ACTIVITY_TYPE_LABELS[activity.activity_type]}
                     </span>
                     <span className="text-[11px] text-slate-400">{activity.activity_date}</span>
                   </div>
                   <p className="text-sm text-slate-800 mt-1 line-clamp-2">{activity.description}</p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-[11px] text-slate-500 mt-1">
                     {activity.plot ? `${activity.plot.name} · ` : ''}
                     {activity.user?.name ?? 'Anggota'}
-                    {activity.recorded_offline ? ' · Tersinkron dari offline' : ''}
+                    {activity.recorded_offline ? ' · Tersinkron offline' : ''}
                   </p>
                 </div>
               ))}

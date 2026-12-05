@@ -1,7 +1,7 @@
 {
-  "name": "AGRONEX — Platform Intelijen Keputusan Pertanian",
-  "short_name": "AGRONEX",
-  "description": "Aplikasi Web Progresif (PWA) siap-offline untuk pengelolaan banyak lahan, plot, siklus tanam, dan pencatatan observasi lapangan.",
+  "name": "APP AGRONEX — Platform TERRA",
+  "short_name": "APP AGRONEX",
+  "description": "Platform TERRA oleh APP AGRONEX — Aplikasi Web Progresif (PWA) siap-offline untuk pengelolaan banyak lahan, plot, siklus tanam, dan pencatatan observasi lapangan.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -11,15 +11,15 @@
   "categories": ["agriculture", "productivity", "business"],
   "icons": [
     {
-      "src": "/icons/icon-192.svg",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.svg",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

@@ -24,6 +24,7 @@ class FarmResource extends JsonResource
             'location' => $this->location,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
+            'geometry' => $this->geometry,
             'area' => $this->area,
             'area_unit' => $this->area_unit,
             'elevation' => $this->elevation,

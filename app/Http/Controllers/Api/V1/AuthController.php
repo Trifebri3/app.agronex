@@ -8,6 +8,7 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\UpdateProfileRequest;
 use App\Http\Resources\OrganizationResource;
 use App\Http\Resources\UserResource;
+use App\Models\User;
 use App\Services\IAM\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,33 @@ class AuthController extends Controller
             'data' => [
                 'user' => new UserResource($result['user']),
                 'token' => $result['token'],
+            ],
+        ]);
+    }
+
+    /**
+     * Public Stay-Screen / Kiosk showcase bypass into dedicated dummy1 demo workspace.
+     */
+    public function showcaseBypass(Request $request): JsonResponse
+    {
+        $demoUser = User::query()
+            ->whereIn('email', ['dummy1@agronex.id', 'demo@agronex.id'])
+            ->orderByRaw("CASE WHEN email = 'dummy1@agronex.id' THEN 0 ELSE 1 END")
+            ->first();
+
+        if ($demoUser === null) {
+            return response()->json([
+                'message' => 'Akun demo publik (dummy1@agronex.id) belum tersedia.',
+            ], 404);
+        }
+
+        $token = $demoUser->createToken('agronex-stay-screen')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Mode Stay Screen publik aktif menggunakan akun showcase dummy1.',
+            'data' => [
+                'user' => new UserResource($demoUser),
+                'token' => $token,
             ],
         ]);
     }

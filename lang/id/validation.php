@@ -89,4 +89,3 @@ return [
         'items' => 'daftar data sinkronisasi',
     ],
 ];
-

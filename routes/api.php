@@ -1,10 +1,18 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\AutomationController;
 use App\Http\Controllers\Api\V1\CropController;
 use App\Http\Controllers\Api\V1\CropCycleController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\EducationController;
 use App\Http\Controllers\Api\V1\FarmController;
+use App\Http\Controllers\Api\V1\FarmFinanceController;
+use App\Http\Controllers\Api\V1\GoogleAuthController;
+use App\Http\Controllers\Api\V1\IoTController;
+use App\Http\Controllers\Api\V1\KnowledgeController;
+use App\Http\Controllers\Api\V1\MentoringController;
 use App\Http\Controllers\Api\V1\OfflineSyncController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\PlotController;
@@ -15,7 +23,14 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('throttle:auth')->prefix('auth')->group(function (): void {
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/showcase-bypass', [AuthController::class, 'showcaseBypass']);
+        Route::get('/google/status', [GoogleAuthController::class, 'status']);
+        Route::get('/google/redirect', [GoogleAuthController::class, 'redirect']);
+        Route::get('/google/callback', [GoogleAuthController::class, 'callback']);
     });
+
+    // Device-authenticated IoT Telemetry Ingestion (ESP32 / MQTT / Edge Gateway)
+    Route::post('/iot/v1/telemetry', [IoTController::class, 'ingestTelemetry']);
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         // Authentication & Profile
@@ -49,6 +64,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/farms/{farm}/activities', [FarmController::class, 'activities']);
         Route::post('/farms/{farm}/activities', [FarmController::class, 'storeActivity']);
         Route::get('/farms/{farm}/audit-logs', [FarmController::class, 'auditLogs']);
+        Route::get('/farms/{farm}/transactions', [FarmFinanceController::class, 'index']);
+        Route::post('/farms/{farm}/transactions', [FarmFinanceController::class, 'store']);
+        Route::get('/farms/{farm}/finance/analytics', [FarmFinanceController::class, 'analytics']);
+        Route::delete('/farm-transactions/{transaction}', [FarmFinanceController::class, 'destroy']);
 
         // Plots & Beds
         Route::get('/farms/{farm}/plots', [PlotController::class, 'index']);
@@ -81,5 +100,54 @@ Route::prefix('v1')->group(function (): void {
 
         // Offline PWA Batch Synchronization
         Route::post('/sync/batch', [OfflineSyncController::class, 'syncBatch']);
+
+        // IoT Devices & Sensor Monitoring
+        Route::get('/iot/catalog', [IoTController::class, 'catalog']);
+        Route::get('/devices', [IoTController::class, 'devices']);
+        Route::post('/devices', [IoTController::class, 'storeDevice']);
+        Route::post('/devices/{device}/credentials/rotate', [IoTController::class, 'rotateCredential']);
+        Route::get('/devices/{device}/health', [IoTController::class, 'health']);
+        Route::get('/devices/{device}/measurements', [IoTController::class, 'deviceMeasurements']);
+        Route::get('/farms/{farm}/measurements', [IoTController::class, 'farmMeasurements']);
+
+        // Smart Irrigation & Fertigation Automation
+        Route::get('/automation/systems', [AutomationController::class, 'systems']);
+        Route::post('/automation/systems', [AutomationController::class, 'storeSystem']);
+        Route::post('/automation/systems/{system}/zones', [AutomationController::class, 'storeZone']);
+        Route::post('/automation/zones/{zone}/schedules', [AutomationController::class, 'storeSchedule']);
+        Route::put('/automation/schedules/{schedule}/toggle', [AutomationController::class, 'toggleSchedule']);
+        Route::post('/automation/zones/{zone}/trigger', [AutomationController::class, 'triggerZone']);
+        Route::post('/automation/zones/{zone}/stop', [AutomationController::class, 'stopZone']);
+        Route::get('/automation/events', [AutomationController::class, 'events']);
+
+        // Hybrid Knowledge Repository
+        Route::get('/knowledge', [KnowledgeController::class, 'index']);
+        Route::post('/knowledge', [KnowledgeController::class, 'storeDocument']);
+        Route::post('/knowledge/local', [KnowledgeController::class, 'storeLocalKnowledge']);
+        Route::post('/knowledge/{document}/approve', [KnowledgeController::class, 'approve']);
+
+        // Multi-LLM AI Assistant, Camera Diagnosis & ACRE Recommendations
+        Route::get('/ai/status', [AiController::class, 'status']);
+        Route::get('/ai/context-preview', [AiController::class, 'contextPreview']);
+        Route::get('/ai/conversations', [AiController::class, 'conversations']);
+        Route::get('/ai/conversations/{conversation}', [AiController::class, 'showConversation']);
+        Route::post('/ai/chat', [AiController::class, 'chat']);
+        Route::post('/ai/analyze-image', [AiController::class, 'analyzeImage']);
+        Route::get('/ai/recommendations', [AiController::class, 'recommendations']);
+        Route::post('/ai/recommendations', [AiController::class, 'generateRecommendation']);
+        Route::post('/ai/recommendations/{recommendation}/feedback', [AiController::class, 'submitFeedback']);
+
+        // Pendampingan & Konsultasi Tim Ahli (Auto-Scheduling)
+        Route::get('/mentoring/experts', [MentoringController::class, 'experts']);
+        Route::get('/mentoring/requests', [MentoringController::class, 'index']);
+        Route::post('/mentoring/requests', [MentoringController::class, 'store']);
+        Route::put('/mentoring/requests/{mentoringRequest}/status', [MentoringController::class, 'updateStatus']);
+
+        // Pusat Edukasi, Seminar, Pelatihan & Materi
+        Route::get('/education/events', [EducationController::class, 'events']);
+        Route::post('/education/events/{event}/enroll', [EducationController::class, 'enroll']);
+        Route::get('/education/materials', [EducationController::class, 'materials']);
+        Route::get('/education/materials/{material}', [EducationController::class, 'showMaterial']);
+        Route::post('/education/materials', [EducationController::class, 'storeMaterial']);
     });
 });

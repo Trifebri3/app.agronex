@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'location',
     'latitude',
     'longitude',
+    'geometry',
     'area',
     'area_unit',
     'elevation',
@@ -37,6 +38,7 @@ class Farm extends Model
         return [
             'latitude' => 'float',
             'longitude' => 'float',
+            'geometry' => 'array',
             'area' => 'float',
             'elevation' => 'float',
             'farming_mode' => FarmingMode::class,
@@ -89,6 +91,14 @@ class Farm extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(FarmActivity::class);
+    }
+
+    /**
+     * @return HasMany<FarmTransaction, $this>
+     */
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(FarmTransaction::class);
     }
 
     /**

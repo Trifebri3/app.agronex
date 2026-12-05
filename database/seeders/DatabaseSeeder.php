@@ -14,7 +14,11 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RolePermissionSeeder::class,
             CropCatalogSeeder::class,
+            IoTCatalogSeeder::class,
+            KnowledgeAndAiSeeder::class,
             DefaultUserSeeder::class,
+            Dummy1ShowcaseSeeder::class,
+            MentoringAndEducationSeeder::class,
         ]);
     }
 }

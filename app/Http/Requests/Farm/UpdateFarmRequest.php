@@ -23,6 +23,7 @@ class UpdateFarmRequest extends FormRequest
             'location' => ['nullable', 'string', 'max:255'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'geometry' => ['nullable', 'array'],
             'area' => ['nullable', 'numeric', 'min:0'],
             'area_unit' => ['sometimes', 'string', Rule::in(['m2', 'ha', 'are'])],
             'elevation' => ['nullable', 'numeric', 'between:-500,6000'],

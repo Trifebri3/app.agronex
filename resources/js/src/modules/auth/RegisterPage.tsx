@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sprout, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { useAuth } from '@/app/AuthContext';
 import { ApiError } from '@/services/apiClient';
 import { ORG_TYPE_LABELS } from '@/utils/labels';
 import type { OrganizationType } from '@/types/api';
+import { BrandLogo } from '@/components/BrandLogo';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -43,12 +45,10 @@ export function RegisterPage() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-sm">
-          <Sprout className="w-7 h-7 text-white" />
-        </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">Daftar Akun AGRONEX</h1>
+        <BrandLogo size="lg" className="mx-auto" />
+        <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">Daftar Akun APP AGRONEX</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Buat organisasi Anda dan mulai kelola lahan, plot, serta siklus tanam secara terstruktur.
+          Platform <span className="font-semibold text-emerald-700">TERRA</span> · Buat organisasi Anda dan mulai kelola lahan, plot, serta siklus tanam secara terstruktur.
         </p>
       </div>
 
@@ -161,6 +161,8 @@ export function RegisterPage() {
               {submitting ? 'Membuat ruang kerja...' : 'Daftar Sekarang'}
             </button>
           </form>
+
+          <GoogleSignInButton label="Daftar dengan Google" />
 
           <p className="mt-5 text-center text-sm text-slate-600">
             Sudah punya akun?{' '}
