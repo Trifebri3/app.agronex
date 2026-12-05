@@ -116,6 +116,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/devices/{device}/credentials/rotate', [IoTController::class, 'rotateCredential']);
         Route::get('/devices/{device}/health', [IoTController::class, 'health']);
         Route::get('/devices/{device}/measurements', [IoTController::class, 'deviceMeasurements']);
+        Route::get('/devices/{device}/records', [IoTController::class, 'deviceRecords']);
+        Route::get('/devices/{device}/export', [IoTController::class, 'exportDeviceData']);
         Route::get('/farms/{farm}/measurements', [IoTController::class, 'farmMeasurements']);
 
         // Smart Irrigation & Fertigation Automation

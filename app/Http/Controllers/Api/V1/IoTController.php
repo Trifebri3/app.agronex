@@ -12,6 +12,7 @@ use App\Services\IAM\RbacService;
 use App\Services\IoT\IoTDeviceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -44,7 +45,7 @@ class IoTController extends Controller
                 'deviceType',
                 'healthLogs' => fn ($q) => $q->orderByDesc('recorded_at')->limit(1),
             ])
-            ->withCount('measurements')
+            ->withCount(['measurements', 'rawPayloads'])
             ->orderByDesc('last_seen_at')
             ->orderBy('device_name');
 
@@ -67,6 +68,7 @@ class IoTController extends Controller
                 'status' => $device->status,
                 'last_seen_at' => $device->last_seen_at?->toIso8601String(),
                 'measurements_count' => $device->measurements_count,
+                'raw_payloads_count' => $device->raw_payloads_count,
                 'farm' => $device->farm,
                 'plot' => $device->plot,
                 'device_type' => $device->deviceType,
@@ -527,9 +529,203 @@ class IoTController extends Controller
         $measurements = $device->measurements()
             ->with('parameter')
             ->orderByDesc('measured_at')
+            ->orderByDesc('id')
             ->limit(100)
             ->get();
 
         return response()->json(['data' => $measurements]);
+    }
+
+    /**
+     * Combined device inspector: normalized sensor records + raw incoming JSON payloads.
+     */
+    public function deviceRecords(Request $request, Device $device): JsonResponse
+    {
+        Gate::authorize('view', $device->farm);
+
+        $limit = max(20, min(500, (int) $request->integer('limit', 200)));
+
+        $device->load(['farm:id,name', 'plot:id,name', 'deviceType:id,code,name']);
+
+        $measurements = $device->measurements()
+            ->with('parameter:id,code,name,unit,min_normal,max_normal')
+            ->orderByDesc('measured_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (SensorMeasurement $m): array => [
+                'id' => $m->id,
+                'parameter_code' => $m->parameter?->code,
+                'parameter_name' => $m->parameter?->name ?? 'Parameter',
+                'measured_value' => (float) $m->measured_value,
+                'unit' => $m->unit,
+                'quality_status' => $m->quality_status,
+                'measured_at' => $m->measured_at?->toIso8601String(),
+                'received_at' => $m->received_at?->toIso8601String(),
+            ]);
+
+        $rawPayloads = $device->rawPayloads()
+            ->orderByDesc('received_at')
+            ->orderByDesc('id')
+            ->limit(min(150, $limit))
+            ->get()
+            ->map(fn ($raw): array => [
+                'id' => $raw->id,
+                'event_id' => $raw->event_id,
+                'processing_status' => $raw->processing_status,
+                'error_message' => $raw->error_message,
+                'payload' => $raw->payload,
+                'received_at' => $raw->received_at?->toIso8601String(),
+            ]);
+
+        return response()->json([
+            'data' => [
+                'device' => [
+                    'id' => $device->id,
+                    'device_code' => $device->device_code,
+                    'device_name' => $device->device_name,
+                    'status' => $device->status,
+                    'connectivity_type' => $device->connectivity_type,
+                    'farm_name' => $device->farm?->name,
+                    'plot_name' => $device->plot?->name,
+                    'device_type' => $device->deviceType?->name,
+                    'last_seen_at' => $device->last_seen_at?->toIso8601String(),
+                    'edge_decision' => $device->metadata['last_edge_payload'] ?? null,
+                    'ingest_endpoint' => url("/api/v1/iot/devices/{$device->device_code}/ingest"),
+                ],
+                'summary' => [
+                    'total_measurements' => $device->measurements()->count(),
+                    'total_raw_payloads' => $device->rawPayloads()->count(),
+                ],
+                'measurements' => $measurements,
+                'raw_payloads' => $rawPayloads,
+            ],
+        ]);
+    }
+
+    /**
+     * Export device sensor records & raw payloads as Excel (.xls) or CSV (.csv).
+     */
+    public function exportDeviceData(Request $request, Device $device): Response
+    {
+        Gate::authorize('view', $device->farm);
+
+        $format = strtolower((string) $request->query('format', 'xls'));
+        $dataset = strtolower((string) $request->query('dataset', 'all'));
+        $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', $device->device_code) ?: 'device';
+        $dateStamp = now()->format('Y-m-d_His');
+
+        $measurements = $device->measurements()
+            ->with('parameter:id,code,name,unit')
+            ->orderByDesc('measured_at')
+            ->orderByDesc('id')
+            ->limit(1000)
+            ->get();
+
+        $rawPayloads = $device->rawPayloads()
+            ->orderByDesc('received_at')
+            ->orderByDesc('id')
+            ->limit(500)
+            ->get();
+
+        if ($format === 'csv') {
+            $lines = ["\xEF\xBB\xBF"]; // UTF-8 BOM so Microsoft Excel opens Indonesian characters cleanly
+            if ($dataset === 'raw') {
+                $lines[] = 'Waktu Diterima,Status Proses,Event ID,Data Mentah (JSON)';
+                foreach ($rawPayloads as $raw) {
+                    $json = str_replace('"', '""', (string) json_encode($raw->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                    $lines[] = sprintf(
+                        '"%s","%s","%s","%s"',
+                        $raw->received_at?->format('Y-m-d H:i:s') ?? '',
+                        $raw->processing_status,
+                        $raw->event_id ?? '',
+                        $json,
+                    );
+                }
+            } else {
+                $lines[] = 'Waktu Ukur,Kode Perangkat,Nama Perangkat,Kode Parameter,Parameter,Nilai,Satuan,Status Kualitas';
+                foreach ($measurements as $m) {
+                    $lines[] = sprintf(
+                        '"%s","%s","%s","%s","%s",%s,"%s","%s"',
+                        $m->measured_at?->format('Y-m-d H:i:s') ?? '',
+                        $device->device_code,
+                        str_replace('"', '""', $device->device_name),
+                        $m->parameter?->code ?? '',
+                        str_replace('"', '""', $m->parameter?->name ?? ''),
+                        $m->measured_value,
+                        str_replace('"', '""', $m->unit ?? ''),
+                        $m->quality_status,
+                    );
+                }
+            }
+
+            $filename = "agronex-{$safeCode}-{$dataset}-{$dateStamp}.csv";
+
+            return response(implode("\r\n", $lines), 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            ]);
+        }
+
+        // Excel-native .xls (HTML table with UTF-8 meta — opens cleanly in Microsoft Excel & LibreOffice Calc)
+        $esc = static fn (?string $val): string => htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>'
+            .'body{font-family:Calibri,Arial,sans-serif;font-size:11pt;}'
+            .'table{border-collapse:collapse;width:100%;margin-bottom:20px;}'
+            .'th{background:#166534;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:6px;text-align:left;}'
+            .'td{border:1px solid #cbd5e1;padding:5px;vertical-align:top;}'
+            .'h2{color:#14532d;margin:12px 0 6px;}'
+            .'</style></head><body>';
+
+        $html .= '<h2>APP AGRONEX — Laporan Rekaman Perangkat '.$esc($device->device_name).' ('.$esc($device->device_code).')</h2>';
+        $html .= '<p>Diekspor pada: '.$esc(now()->format('Y-m-d H:i:s')).' WIB · Total Rekaman: '.$measurements->count().' · Total Paket Mentah: '.$rawPayloads->count().'</p>';
+
+        if ($dataset !== 'raw') {
+            $html .= '<h2>1. Rekaman Data Sensor Terolah</h2>';
+            $html .= '<table><thead><tr><th>No</th><th>Waktu Ukur</th><th>Parameter</th><th>Kode</th><th>Nilai</th><th>Satuan</th><th>Status</th></tr></thead><tbody>';
+            foreach ($measurements as $idx => $m) {
+                $html .= '<tr>'
+                    .'<td>'.($idx + 1).'</td>'
+                    .'<td>'.$esc($m->measured_at?->format('Y-m-d H:i:s')).'</td>'
+                    .'<td>'.$esc($m->parameter?->name).'</td>'
+                    .'<td>'.$esc($m->parameter?->code).'</td>'
+                    .'<td>'.$esc((string) $m->measured_value).'</td>'
+                    .'<td>'.$esc($m->unit).'</td>'
+                    .'<td>'.$esc($m->quality_status === 'warning' ? 'Perlu Cek' : 'Normal').'</td>'
+                    .'</tr>';
+            }
+            if ($measurements->isEmpty()) {
+                $html .= '<tr><td colspan="7">Belum ada rekaman sensor terolah.</td></tr>';
+            }
+            $html .= '</tbody></table>';
+        }
+
+        if ($dataset !== 'measurements') {
+            $html .= '<h2>2. Data Mentah Masuk (Raw JSON Payload)</h2>';
+            $html .= '<table><thead><tr><th>No</th><th>Waktu Diterima</th><th>Status Proses</th><th>Event ID</th><th>Data Mentah (JSON)</th></tr></thead><tbody>';
+            foreach ($rawPayloads as $idx => $raw) {
+                $html .= '<tr>'
+                    .'<td>'.($idx + 1).'</td>'
+                    .'<td>'.$esc($raw->received_at?->format('Y-m-d H:i:s')).'</td>'
+                    .'<td>'.$esc($raw->processing_status).'</td>'
+                    .'<td>'.$esc($raw->event_id ?? '-').'</td>'
+                    .'<td>'.$esc((string) json_encode($raw->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)).'</td>'
+                    .'</tr>';
+            }
+            if ($rawPayloads->isEmpty()) {
+                $html .= '<tr><td colspan="5">Belum ada paket data mentah yang diterima.</td></tr>';
+            }
+            $html .= '</tbody></table>';
+        }
+
+        $html .= '</body></html>';
+
+        $filename = "agronex-{$safeCode}-{$dateStamp}.xls";
+
+        return response("\xEF\xBB\xBF".$html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
     }
 }

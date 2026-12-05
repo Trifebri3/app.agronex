@@ -109,5 +109,33 @@ class WaterSensor00101ApiTest extends TestCase
             'X-Device-Token' => 'agronex_water_00101_dummy1',
         ])->assertOk()
             ->assertJsonPath('data.edge_decision.decision_priority', 'HIGH');
+
+        // Verifikasi endpoint records (Rekaman Terolah + Data Mentah JSON) dan ekspor Excel (.xls) & CSV
+        $device = Device::query()->where('device_code', '00101')->firstOrFail();
+        $login = $this->postJson('/api/v1/auth/login', [
+            'email' => 'dummy1@agronex.id',
+            'password' => '1',
+        ])->assertOk();
+        $userToken = $login->json('data.token');
+
+        $records = $this->withToken($userToken)
+            ->getJson("/api/v1/devices/{$device->id}/records")
+            ->assertOk();
+
+        $records->assertJsonPath('data.device.device_code', '00101')
+            ->assertJsonPath('data.summary.total_measurements', 5)
+            ->assertJsonPath('data.summary.total_raw_payloads', 1);
+
+        $xlsRes = $this->withToken($userToken)
+            ->get("/api/v1/devices/{$device->id}/export?format=xls")
+            ->assertOk();
+        $this->assertStringContainsString('application/vnd.ms-excel', (string) $xlsRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('INSPECT WATER / FILTRATION', $xlsRes->getContent());
+
+        $csvRes = $this->withToken($userToken)
+            ->get("/api/v1/devices/{$device->id}/export?format=csv&dataset=measurements")
+            ->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $csvRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('water_tds', $csvRes->getContent());
     }
 }
