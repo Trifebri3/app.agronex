@@ -75,4 +75,39 @@ class WaterSensor00101ApiTest extends TestCase
         $this->assertEquals(7.7, $quick->json('data.keputusan_air.ph_air'));
         $this->assertNotEmpty($quick->json('data.keputusan_air.warnings'));
     }
+
+    public function test_exact_watersense_esp32_firmware_json_payload_is_normalized_and_stored(): void
+    {
+        $res = $this->postJson('/api/v1/iot/devices/00101/ingest', [
+            'device_id' => '00101',
+            'temperature_c' => 26.8,
+            'ph' => null,
+            'turbidity_voltage' => 0.013,
+            'turbidity_raw' => 16,
+            'tds_ppm' => 640.5,
+            'ph_raw' => 138,
+            'tds_raw' => 845,
+            'ph_demo_estimate' => 7.45,
+            'turbidity_demo_index' => 12.5,
+            'decision_priority' => 'HIGH',
+            'decision_title' => 'INSPECT WATER / FILTRATION',
+            'decision_explanation' => 'Indeks turbidity demo melewati ambang simulasi.',
+            'decision_actions' => 'Periksa sampel air dan unit filtrasi.',
+            'demo_mode' => true,
+        ], ['X-Device-Token' => 'agronex_water_00101_dummy1'])->assertCreated();
+
+        // 5 normalized measurements saved: water_temperature, water_ph (from ph_demo_estimate), water_tds, water_ec (auto from tds_ppm/500), water_turbidity
+        $res->assertJsonPath('data.ingestion.measurements_saved', 5)
+            ->assertJsonPath('data.normalized_readings.water_temperature', 26.8)
+            ->assertJsonPath('data.normalized_readings.water_ph', 7.45)
+            ->assertJsonPath('data.normalized_readings.water_tds', 640.5)
+            ->assertJsonPath('data.normalized_readings.water_ec', 1.28)
+            ->assertJsonPath('data.normalized_readings.water_turbidity', 12.5)
+            ->assertJsonPath('data.edge_decision.decision_title', 'INSPECT WATER / FILTRATION');
+
+        $this->getJson('/api/v1/iot/devices/00101/latest', [
+            'X-Device-Token' => 'agronex_water_00101_dummy1',
+        ])->assertOk()
+            ->assertJsonPath('data.edge_decision.decision_priority', 'HIGH');
+    }
 }

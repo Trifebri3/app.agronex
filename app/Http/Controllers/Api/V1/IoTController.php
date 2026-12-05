@@ -209,6 +209,8 @@ class IoTController extends Controller
         $flatCandidates = $request->except([
             'readings', 'event_id', 'measured_at', 'battery_level', 'battery',
             'signal_strength', 'rssi', 'uptime_seconds', 'uptime', 'token', 'api_key',
+            'device_id', 'ph_raw', 'tds_raw', 'turbidity_raw', 'turbidity_voltage',
+            'decision_priority', 'decision_title', 'decision_explanation', 'decision_actions', 'demo_mode',
         ]);
 
         $aliasMap = [
@@ -217,17 +219,20 @@ class IoTController extends Controller
             'ec' => 'water_ec',
             'water_ec' => 'water_ec',
             'tds' => 'water_tds',
+            'tds_ppm' => 'water_tds',
             'ppm' => 'water_tds',
             'water_tds' => 'water_tds',
             'do' => 'dissolved_oxygen',
             'oxygen' => 'dissolved_oxygen',
             'dissolved_oxygen' => 'dissolved_oxygen',
             'temp' => 'water_temperature',
+            'temperature_c' => 'water_temperature',
             'suhu' => 'water_temperature',
             'suhu_air' => 'water_temperature',
             'water_temp' => 'water_temperature',
             'water_temperature' => 'water_temperature',
             'turbidity' => 'water_turbidity',
+            'turbidity_demo_index' => 'water_turbidity',
             'kekeruhan' => 'water_turbidity',
             'ntu' => 'water_turbidity',
             'water_turbidity' => 'water_turbidity',
@@ -249,26 +254,62 @@ class IoTController extends Controller
                 continue;
             }
             $lowerKey = strtolower(trim((string) $key));
+            if ($lowerKey === 'ph_demo_estimate') {
+                continue;
+            }
             $mapped = $aliasMap[$lowerKey] ?? $lowerKey;
             $normalizedReadings[$mapped] = (float) $val;
         }
 
+        // Fallback khusus firmware WaterSense ESP32: bila `ph` null, gunakan `ph_demo_estimate`
+        if (! isset($normalizedReadings['water_ph']) && is_numeric($request->input('ph_demo_estimate'))) {
+            $normalizedReadings['water_ph'] = round((float) $request->input('ph_demo_estimate'), 2);
+        }
+
+        // Otomatis hitung estimasi EC larutan (mS/cm) dari TDS (ppm) bila ESP32 hanya mengirim `tds_ppm`
+        if (! isset($normalizedReadings['water_ec']) && isset($normalizedReadings['water_tds'])) {
+            $normalizedReadings['water_ec'] = round($normalizedReadings['water_tds'] / 500, 2);
+        }
+
         if ($normalizedReadings === []) {
             return response()->json([
-                'message' => 'Minimal satu nilai pembacaan sensor numerik wajib dikirim (contoh: ph, ec, tds, do, suhu, turbidity, level).',
+                'message' => 'Minimal satu nilai pembacaan sensor numerik wajib dikirim (contoh: temperature_c, ph, ph_demo_estimate, tds_ppm, turbidity_demo_index).',
             ], 422);
         }
+
+        $edgeMeta = array_filter([
+            'ph_raw' => $request->input('ph_raw'),
+            'tds_raw' => $request->input('tds_raw'),
+            'turbidity_raw' => $request->input('turbidity_raw'),
+            'turbidity_voltage' => $request->input('turbidity_voltage'),
+            'ph_demo_estimate' => $request->input('ph_demo_estimate'),
+            'turbidity_demo_index' => $request->input('turbidity_demo_index'),
+            'decision_priority' => $request->input('decision_priority'),
+            'decision_title' => $request->input('decision_title'),
+            'decision_explanation' => $request->input('decision_explanation'),
+            'decision_actions' => $request->input('decision_actions'),
+            'demo_mode' => $request->input('demo_mode'),
+        ], fn ($v): bool => $v !== null);
 
         $payload = [
             'event_id' => $request->input('event_id'),
             'measured_at' => $request->input('measured_at'),
             'readings' => $normalizedReadings,
+            'edge_meta' => $edgeMeta,
             'battery_level' => $request->input('battery_level', $request->input('battery')),
             'signal_strength' => $request->input('signal_strength', $request->input('rssi')),
             'uptime_seconds' => $request->input('uptime_seconds', $request->input('uptime')),
         ];
 
         $result = $this->iotService->ingestTelemetry($device, $payload);
+
+        if ($edgeMeta !== []) {
+            $existingMeta = is_array($device->metadata) ? $device->metadata : [];
+            $device->update([
+                'metadata' => array_merge($existingMeta, ['last_edge_payload' => $edgeMeta]),
+            ]);
+        }
+
         $device->load(['farm:id,name', 'plot:id,name']);
 
         return response()->json([
@@ -286,6 +327,7 @@ class IoTController extends Controller
                 ],
                 'ingestion' => $result,
                 'normalized_readings' => $normalizedReadings,
+                'edge_decision' => $edgeMeta !== [] ? $edgeMeta : null,
                 'water_analysis' => $this->analyzeWaterReadings($normalizedReadings),
             ],
         ], $result['status'] === 'duplicate' ? 200 : 201);
@@ -353,6 +395,7 @@ class IoTController extends Controller
                     'last_seen_at' => $device->last_seen_at?->toIso8601String(),
                 ],
                 'latest_readings' => $latestList,
+                'edge_decision' => $device->metadata['last_edge_payload'] ?? null,
                 'water_analysis' => $this->analyzeWaterReadings($valuesMap),
             ],
         ]);
