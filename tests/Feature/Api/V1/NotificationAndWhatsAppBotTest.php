@@ -3,9 +3,11 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Mail\AgronexNotificationMail;
+use App\Models\AiConversation;
 use Database\Seeders\KnowledgeAndAiSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -161,5 +163,138 @@ class NotificationAndWhatsAppBotTest extends TestCase
             'sender' => '6285862319524',
             'message' => 'Halo lagi pak',
         ])->assertOk()->assertJsonPath('data.delivery_status', 'ignored_not_activated');
+    }
+
+    public function test_fonnte_webhook_parses_raw_json_without_json_header_and_handles_jid_groups_dedup_memory_and_formatting(): void
+    {
+        config([
+            'services.fonnte.token' => 'fake-fonnte-test-token',
+            'services.fonnte.api_url' => 'https://api.fonnte.com/send',
+            'services.gemini.api_key' => 'fake-gemini-key',
+        ]);
+
+        Http::fake([
+            'api.fonnte.com/*' => Http::response(['status' => true, 'detail' => 'sent'], 200),
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => "### Kondisi Cabai\n* **Kelembapan Tanah:** 49.6%\n---\nSiram **pagi hari** sebelum jam 08.00.",
+                        ]],
+                    ],
+                ]],
+                'usageMetadata' => ['promptTokenCount' => 80, 'candidatesTokenCount' => 30],
+            ], 200),
+        ]);
+
+        $reg = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Petani Fonnte Raw',
+            'email' => 'rawbot@agronex.id',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'phone' => '085862319525',
+        ])->assertCreated();
+
+        $token = $reg->json('data.token');
+        $orgId = $reg->json('data.organization.id');
+        $this->withToken($token)->postJson('/api/v1/farms', [
+            'organization_id' => $orgId,
+            'name' => 'Kebun Raw',
+        ])->assertCreated();
+
+        // 1. Raw JSON payload dikirim TANPA Content-Type: application/json (seperti perilaku webhook Fonnte asli)
+        //    + JID multi-device (:12@s.whatsapp.net) tetap dinormalisasi ke 6285862319525
+        $rawActivation = $this->call(
+            method: 'POST',
+            uri: '/api/webhook/fonnte',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: json_encode([
+                'device' => '628111111111',
+                'sender' => '6285862319525:12@s.whatsapp.net',
+                'message' => '/bot agronex',
+                'inboxid' => 'inbox_001',
+            ], JSON_THROW_ON_ERROR),
+        )->assertOk();
+
+        $this->assertSame('6285862319525', $rawActivation->json('data.sender'));
+        $this->assertSame('rawbot@agronex.id', $rawActivation->json('data.matched_user'));
+        $this->assertSame('sent', $rawActivation->json('data.delivery_status'));
+
+        // 2. Retry webhook dengan inboxid sama diabaikan agar tidak membalas ganda
+        $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '6285862319525',
+            'message' => '/bot agronex',
+            'inboxid' => 'inbox_001',
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'ignored_duplicate');
+
+        // 3. Pesan dari grup Fonnte (ditandai field `member`) harus diabaikan
+        $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '120363000000123456',
+            'member' => '6285862319525@s.whatsapp.net',
+            'message' => '/bot agronex',
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'ignored_group');
+
+        // 4. Pertanyaan AI pertama -> Markdown dibersihkan menjadi format WhatsApp native
+        $ai1 = $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319525',
+            'message' => 'Bagaimana kondisi cabai saya?',
+            'inboxid' => 'inbox_002',
+        ])->assertOk();
+
+        $replyText = (string) $ai1->json('data.reply');
+        $this->assertStringContainsString('*Kondisi Cabai*', $replyText);
+        $this->assertStringContainsString('• *Kelembapan Tanah:* 49.6%', $replyText);
+        $this->assertStringContainsString('Siram *pagi hari*', $replyText);
+        $this->assertStringNotContainsString('###', $replyText);
+        $this->assertStringNotContainsString('**', $replyText);
+
+        // 5. Pertanyaan AI kedua dalam sesi yang sama menggunakan percakapan (memori) yang sama
+        $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319525',
+            'message' => 'Berapa menit penyiramannya?',
+            'inboxid' => 'inbox_003',
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'sent');
+
+        $this->assertSame(1, AiConversation::query()->count());
+        $this->assertSame(4, AiConversation::query()->firstOrFail()->messages()->count());
+    }
+
+    public function test_whatsapp_chatbot_handles_gemini_connection_exception_gracefully(): void
+    {
+        config([
+            'services.fonnte.token' => 'fake-fonnte-test-token',
+            'services.fonnte.api_url' => 'https://api.fonnte.com/send',
+            'services.gemini.api_key' => 'fake-gemini-key',
+        ]);
+
+        Http::fake([
+            'api.fonnte.com/*' => Http::response(['status' => true, 'detail' => 'sent'], 200),
+            'generativelanguage.googleapis.com/*' => static function (): never {
+                throw new ConnectionException('Connection timed out');
+            },
+        ]);
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Petani Timeout',
+            'email' => 'timeout@agronex.id',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'phone' => '085862319526',
+        ])->assertCreated();
+
+        $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319526',
+            'message' => '/bot agronex',
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'sent');
+
+        $res = $this->postJson('/api/webhook/fonnte', [
+            'sender' => '6285862319526',
+            'message' => 'Kenapa daun tomat menguning?',
+        ])->assertOk();
+
+        $this->assertSame('sent', $res->json('data.delivery_status'));
+        $this->assertStringContainsString('LAPORAN', (string) $res->json('data.reply'));
     }
 }

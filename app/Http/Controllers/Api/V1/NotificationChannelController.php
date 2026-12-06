@@ -9,6 +9,7 @@ use App\Services\Notifications\FonnteWhatsAppService;
 use App\Services\Notifications\WhatsAppChatbotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class NotificationChannelController extends Controller
@@ -112,7 +113,7 @@ class NotificationChannelController extends Controller
         $body = "Halo {$user->name},\n\n"
             ."Ini adalah pesan uji coba dari *APP AGRONEX (Platform TERRA)*.\n"
             ."Saluran notifikasi {$validated['channel']} Anda telah terhubung untuk menerima Laporan Harian kebun, peringatan penting, dan layanan Asisten WhatsApp.\n\n"
-            .'Ketik *MENU* di WhatsApp untuk melihat daftar perintah cepat.';
+            .'Ketik */bot agronex* di WhatsApp untuk mengaktifkan Chatbot AI (sesi 30 menit), lalu ketik *LAPORAN*, *SENSOR*, *BIAYA*, atau langsung tanya Asisten AI TERRA.';
 
         if ($validated['channel'] === 'email') {
             $log = $this->reportService->sendEmail($user, $subject, $body, 'test');
@@ -158,12 +159,50 @@ class NotificationChannelController extends Controller
             ]);
         }
 
-        $result = $this->chatbot->handleIncomingWebhook($request->all(), $request);
+        $payload = $this->extractWebhookPayload($request);
+        $result = $this->chatbot->handleIncomingWebhook($payload, $request);
+
+        Log::info('Fonnte webhook processed', [
+            'content_type' => $request->header('Content-Type'),
+            'sender' => $result['sender'],
+            'matched_user' => $result['matched_user'],
+            'delivery_status' => $result['delivery_status'],
+            'has_reply' => $result['reply'] !== '',
+        ]);
 
         return response()->json([
             'status' => 'ok',
             'data' => $result,
         ]);
+    }
+
+    /**
+     * Parse Fonnte webhook payload reliably even when Content-Type: application/json header is omitted.
+     *
+     * @return array<string, mixed>
+     */
+    protected function extractWebhookPayload(Request $request): array
+    {
+        $payload = $request->all();
+
+        $rawContent = trim((string) $request->getContent());
+        if ($rawContent !== '') {
+            $decoded = json_decode($rawContent, true);
+            if (is_array($decoded)) {
+                $payload = array_merge($decoded, $payload);
+            }
+        }
+
+        foreach (['data', 'payload'] as $nestedKey) {
+            if (isset($payload[$nestedKey]) && is_string($payload[$nestedKey])) {
+                $nested = json_decode($payload[$nestedKey], true);
+                if (is_array($nested)) {
+                    $payload = array_merge($nested, $payload);
+                }
+            }
+        }
+
+        return $payload;
     }
 
     /**

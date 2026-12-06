@@ -134,6 +134,8 @@ class TerraIntelligenceService
         $messageText = (string) $data['message'];
         $mode = (string) ($data['mode'] ?? ($farm?->farming_mode->value ?? 'precision'));
 
+        $channel = (string) ($data['channel'] ?? 'web');
+
         $context = $this->buildContext($farm, $cropCycle);
         $sources = $this->knowledgeRetrieval->retrieve(
             queryText: $messageText,
@@ -169,7 +171,7 @@ class TerraIntelligenceService
                 ->map(fn (AiMessage $m): array => ['role' => $m->role, 'content' => $m->content])
                 ->all();
 
-            $systemPrompt = $this->buildChatSystemPrompt($mode, $context, $sources);
+            $systemPrompt = $this->buildChatSystemPrompt($mode, $context, $sources, $channel);
             $response = $provider->generateText($systemPrompt, $history);
 
             $assistantMessage = AiMessage::query()->create([
@@ -230,6 +232,8 @@ class TerraIntelligenceService
         Request $request,
     ): array {
         $provider = $this->activeProvider();
+        $channel = (string) ($data['channel'] ?? 'web');
+
         $context = $this->buildContext($farm, $cropCycle);
         $notes = (string) ($data['notes'] ?? '');
         $imageType = (string) ($data['image_type'] ?? 'leaf');
@@ -346,6 +350,8 @@ PROMPT;
         Request $request,
     ): Recommendation {
         $provider = $this->activeProvider();
+        $channel = (string) ($data['channel'] ?? 'web');
+
         $context = $this->buildContext($farm, $cropCycle);
         $queryText = ($focusQuestion ?? 'rekomendasi keputusan budidaya irigasi pemupukan kesehatan tanaman').' '.$mode;
 
@@ -516,14 +522,19 @@ PROMPT;
      * @param  array<string, mixed>  $context
      * @param  array<int, array<string, mixed>>  $sources
      */
-    protected function buildChatSystemPrompt(string $mode, array $context, array $sources): string
+    protected function buildChatSystemPrompt(string $mode, array $context, array $sources, string $channel = 'web'): string
     {
+        $channelDirective = $channel === 'whatsapp'
+            ? "- Format jawaban khusus WhatsApp: ringkas, langsung ke inti (maksimal ~200 kata), gunakan *tebal* (satu bintang) untuk poin penting, _miring_ bila perlu, dan bullet '• '. JANGAN gunakan heading Markdown (###), bold dua bintang (**), garis (---), atau tabel Markdown.\n"
+            : '';
+
         return "Anda adalah Asisten Agronomi Cerdas Platform TERRA (APP AGRONEX). Jawab seluruh pertanyaan petani dalam BAHASA INDONESIA yang jelas, praktis, dan berbasis bukti.\n"
             ."Mode aktif: {$mode}.\n"
             ."Aturan penting:\n"
             ."- Selalu rujuk data lahan, umur HST, sensor IoT, dan sumber pengetahuan yang tersedia di bawah.\n"
             ."- Bedakan secara jelas mana yang merupakan Bukti Ilmiah/SOP Tervalidasi dan mana yang merupakan Pengetahuan Lokal Petani.\n"
-            ."- Jika data sensor atau konteks tanaman belum ada, nyatakan dengan jujur dan minta informasi tambahan — jangan mengarang angka takaran.\n\n"
+            ."- Jika data sensor atau konteks tanaman belum ada, nyatakan dengan jujur dan minta informasi tambahan — jangan mengarang angka takaran.\n"
+            .$channelDirective."\n"
             ."KONTEKS LAHAN & SENSOR:\n".json_encode($context, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
             ."\n\nSUMBER PENGETAHUAN HIBRIDA:\n".json_encode($sources, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     }

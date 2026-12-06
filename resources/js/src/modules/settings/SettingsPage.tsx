@@ -38,6 +38,7 @@ interface NotificationLogItem {
   recipient: string;
   subject: string | null;
   status: string;
+  provider_response?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -56,9 +57,21 @@ interface PreferencesPayload {
 
 const STATUS_BADGE: Record<string, { label: string; style: string }> = {
   sent: { label: 'Terkirim', style: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  simulated_only: { label: 'Simulasi Berhasil', style: 'bg-teal-50 text-teal-800 border-teal-200' },
+  ignored_not_activated: { label: 'Belum Aktif (/bot agronex)', style: 'bg-amber-50 text-amber-800 border-amber-200' },
+  disabled_by_user: { label: 'Chatbot Dimatikan', style: 'bg-slate-100 text-slate-700 border-slate-200' },
   skipped_unconfigured: { label: 'Belum Dikonfigurasi', style: 'bg-amber-50 text-amber-800 border-amber-200' },
   failed: { label: 'Gagal', style: 'bg-rose-50 text-rose-800 border-rose-200' },
 };
+
+const QUICK_BOT_PROMPTS = [
+  { label: '/bot agronex', value: '/bot agronex' },
+  { label: 'LAPORAN', value: 'LAPORAN' },
+  { label: 'SENSOR', value: 'SENSOR' },
+  { label: 'BIAYA', value: 'BIAYA' },
+  { label: 'Tanya AI', value: 'Bagaimana kondisi sensor kebun saya saat ini?' },
+  { label: '/stop', value: '/stop' },
+];
 
 export function SettingsPage() {
   const { auth, refreshMe, logout } = useAuth();
@@ -456,6 +469,18 @@ export function SettingsPage() {
               {/* Tester Langsung Chatbot WhatsApp */}
               <div className="pt-2 border-t border-emerald-200/80 space-y-2">
                 <p className="text-[11px] font-bold text-emerald-950">Uji Balas Chatbot WhatsApp Sekarang:</p>
+                <div className="flex flex-wrap gap-1">
+                  {QUICK_BOT_PROMPTS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setBotPrompt(item.value)}
+                      className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
@@ -483,9 +508,35 @@ export function SettingsPage() {
                   <span>Kirim balasan sungguhan ke WhatsApp (via Fonnte)</span>
                 </label>
                 {botReply && (
-                  <pre className="rounded-xl bg-white border border-emerald-200 p-2.5 text-[11px] text-slate-800 whitespace-pre-wrap font-sans max-h-40 overflow-y-auto">
-                    {botReply.reply}
-                  </pre>
+                  <div className="rounded-xl bg-white border border-emerald-200 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        Hasil Balasan Bot
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          (STATUS_BADGE[botReply.delivery_status] ?? {
+                            style: 'bg-slate-100 text-slate-700 border-slate-200',
+                          }).style
+                        }`}
+                      >
+                        {(STATUS_BADGE[botReply.delivery_status] ?? { label: botReply.delivery_status }).label}
+                      </span>
+                    </div>
+                    {botReply.reply ? (
+                      <pre className="text-[11px] text-slate-800 whitespace-pre-wrap font-sans max-h-48 overflow-y-auto">
+                        {botReply.reply}
+                      </pre>
+                    ) : (
+                      <p className="text-[11px] text-amber-800">
+                        {botReply.delivery_status === 'ignored_not_activated'
+                          ? 'Pesan diabaikan karena sesi bot belum aktif. Kirim /bot agronex terlebih dahulu.'
+                          : botReply.delivery_status === 'disabled_by_user'
+                            ? 'Chatbot WhatsApp sedang dinonaktifkan pada pengaturan akun Anda.'
+                            : 'Tidak ada balasan yang dikirim untuk pesan ini.'}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -501,15 +552,27 @@ export function SettingsPage() {
                       label: log.status,
                       style: 'bg-slate-100 text-slate-700 border-slate-200',
                     };
+                    const errDetail =
+                      log.status === 'failed' && log.provider_response
+                        ? String(
+                            log.provider_response.error ??
+                              log.provider_response.reason ??
+                              log.provider_response.detail ??
+                              '',
+                          )
+                        : '';
                     return (
-                      <div key={log.id} className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-                        <div className="min-w-0">
-                          <span className="font-bold uppercase text-slate-800">{log.channel}</span>
-                          <span className="text-slate-500"> · {log.event_type} · {log.recipient}</span>
+                      <div key={log.id} className="px-3 py-2 space-y-0.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-bold uppercase text-slate-800">{log.channel}</span>
+                            <span className="text-slate-500"> · {log.event_type} · {log.recipient}</span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${st.style}`}>
+                            {st.label}
+                          </span>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${st.style}`}>
-                          {st.label}
-                        </span>
+                        {errDetail && <p className="text-[10px] text-rose-700 truncate" title={errDetail}>{errDetail}</p>}
                       </div>
                     );
                   })}

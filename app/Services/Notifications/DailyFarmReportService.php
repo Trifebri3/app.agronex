@@ -150,7 +150,7 @@ class DailyFarmReportService
         }
 
         $lines[] = '--------------------------------';
-        $lines[] = 'Balas chat WhatsApp ini dengan: LAPORAN, SENSOR, BIAYA, atau tanya langsung ke Asisten AI TERRA.';
+        $lines[] = 'Ketik */bot agronex* untuk mengaktifkan Chatbot AI WhatsApp, lalu ketik LAPORAN, SENSOR, BIAYA, atau tanya langsung ke Asisten AI TERRA.';
 
         return implode("\n", $lines);
     }

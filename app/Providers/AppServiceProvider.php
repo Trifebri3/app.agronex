@@ -24,12 +24,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $caBundle = realpath(storage_path('certs/cacert.pem'));
-        if (
-            empty(ini_get('curl.cainfo'))
-            && empty(ini_get('openssl.cafile'))
-            && is_string($caBundle)
-            && is_file($caBundle)
-        ) {
+        $curlCa = trim((string) ini_get('curl.cainfo'));
+        $opensslCa = trim((string) ini_get('openssl.cafile'));
+        $hasValidSystemCa = ($curlCa !== '' && is_file($curlCa)) || ($opensslCa !== '' && is_file($opensslCa));
+
+        if (! $hasValidSystemCa && is_string($caBundle) && is_file($caBundle)) {
             Http::globalOptions(['verify' => $caBundle]);
         }
 

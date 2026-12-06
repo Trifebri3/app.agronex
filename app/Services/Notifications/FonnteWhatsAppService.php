@@ -20,7 +20,20 @@ class FonnteWhatsAppService
             return null;
         }
 
-        $digits = preg_replace('/[^0-9]/', '', $phone) ?? '';
+        $clean = trim($phone);
+        if ($clean === '') {
+            return null;
+        }
+
+        // Strip WhatsApp JID suffix (e.g. 628123:12@s.whatsapp.net -> 628123)
+        if (str_contains($clean, '@')) {
+            $clean = explode('@', $clean, 2)[0];
+        }
+        if (str_contains($clean, ':')) {
+            $clean = explode(':', $clean, 2)[0];
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', $clean) ?? '';
         if ($digits === '') {
             return null;
         }

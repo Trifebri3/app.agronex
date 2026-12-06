@@ -2,6 +2,7 @@
 
 namespace App\Services\AI\Providers;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -11,6 +12,7 @@ class GeminiProvider implements LLMProviderInterface
     /** @var array<int, string> */
     protected const FALLBACK_MODELS = [
         'gemini-3.5-flash-lite',
+        'gemini-2.5-flash',
         'gemini-2.5-flash-lite',
         'gemini-2.0-flash',
     ];
@@ -177,9 +179,25 @@ class GeminiProvider implements LLMProviderInterface
             $url = "{$baseUrl}/models/{$model}:generateContent?key={$apiKey}";
             $started = microtime(true);
 
-            $response = Http::timeout(45)
-                ->acceptJson()
-                ->post($url, $payload);
+            try {
+                $response = Http::connectTimeout(8)
+                    ->timeout(25)
+                    ->acceptJson()
+                    ->post($url, $payload);
+            } catch (ConnectionException $e) {
+                $lastError = $e->getMessage();
+
+                Log::warning('TERRA AI Online connection error', [
+                    'model' => $model,
+                    'message' => $lastError,
+                ]);
+
+                if ($index === count($candidates) - 1) {
+                    break;
+                }
+
+                continue;
+            }
 
             $latencyMs = (int) round((microtime(true) - $started) * 1000);
 
@@ -205,12 +223,14 @@ class GeminiProvider implements LLMProviderInterface
                 'message' => $errMsg,
             ]);
 
-            $isModelUnavailable = $response->status() === 404
+            $isRetryableWithFallback = in_array($response->status(), [404, 429, 500, 502, 503, 504], true)
                 || str_contains(strtolower($errMsg), 'no longer available')
                 || str_contains(strtolower($errMsg), 'not found')
-                || str_contains(strtolower($errMsg), 'deprecated');
+                || str_contains(strtolower($errMsg), 'deprecated')
+                || str_contains(strtolower($errMsg), 'overloaded')
+                || str_contains(strtolower($errMsg), 'quota');
 
-            if (! $isModelUnavailable || $index === count($candidates) - 1) {
+            if (! $isRetryableWithFallback || $index === count($candidates) - 1) {
                 break;
             }
         }
