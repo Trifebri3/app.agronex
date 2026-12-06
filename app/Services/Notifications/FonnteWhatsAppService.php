@@ -84,8 +84,9 @@ class FonnteWhatsAppService
             $formPayload['countryCode'] = '62';
         }
 
-        if ($inboxId !== null && trim($inboxId) !== '') {
-            $formPayload['inboxid'] = trim($inboxId);
+        $cleanInboxId = $inboxId !== null ? trim($inboxId) : '';
+        if ($cleanInboxId !== '' && $cleanInboxId !== '0' && ! in_array(strtolower($cleanInboxId), ['null', 'false', 'none'], true)) {
+            $formPayload['inboxid'] = $cleanInboxId;
         }
 
         try {

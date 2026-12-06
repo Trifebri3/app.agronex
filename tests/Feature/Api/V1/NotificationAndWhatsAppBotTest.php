@@ -337,5 +337,27 @@ class NotificationAndWhatsAppBotTest extends TestCase
                 && ($request['target'] ?? null) === '183920192837412@lid'
                 && ($request['inboxid'] ?? null) === 'inbox_lid_1';
         });
+
+        // 3. Saat fitur Inbox Fonnte = Off, Fonnte mengirim inboxid = 0 pada SEMUA pesan — tidak boleh terkunci sebagai duplicate!
+        $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '6281111222233',
+            'message' => '/bot agronex',
+            'inboxid' => 0,
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'sent');
+
+        $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '6281111222233',
+            'message' => 'SENSOR',
+            'inboxid' => 0,
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'sent');
+
+        $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '6281111222244',
+            'message' => '/bot agronex',
+            'inboxid' => 0,
+        ])->assertOk()->assertJsonPath('data.delivery_status', 'sent');
     }
 }

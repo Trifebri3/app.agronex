@@ -68,10 +68,14 @@ class WhatsAppChatbotService
             ];
         }
 
-        // Deduplikasi retry webhook berdasarkan inboxid agar tidak membalas ganda
-        $inboxId = trim((string) ($payload['inboxid'] ?? $payload['inbox_id'] ?? ''));
+        // Deduplikasi retry webhook berdasarkan inboxid valid (abaikan 0/kosong saat fitur Inbox Fonnte = Off)
+        $rawInboxId = trim((string) ($payload['inboxid'] ?? $payload['inbox_id'] ?? ''));
+        $inboxId = ($rawInboxId !== '' && $rawInboxId !== '0' && ! in_array(strtolower($rawInboxId), ['null', 'false', 'none'], true))
+            ? $rawInboxId
+            : '';
+
         if ($inboxId !== '') {
-            if (! Cache::add("wa_bot_inbox:{$inboxId}", true, now()->addMinutes(5))) {
+            if (! Cache::add("wa_bot_inbox:{$replyTarget}:{$inboxId}", true, now()->addMinutes(5))) {
                 return [
                     'sender' => $sender,
                     'matched_user' => null,
