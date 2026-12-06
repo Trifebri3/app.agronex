@@ -213,7 +213,7 @@ export function SettingsPage() {
   const copyWebhook = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
-      showToast('URL Webhook Fonnte disalin ke papan klip.', 'success');
+      showToast('URL Webhook WhatsApp disalin ke papan klip.', 'success');
     } catch {
       showToast('Gagal menyalin URL.', 'error');
     }
@@ -229,7 +229,7 @@ export function SettingsPage() {
           Pengaturan, Notifikasi &amp; PWA
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-          Kelola profil akun, notifikasi Email &amp; WhatsApp (Fonnte), Laporan Harian otomatis, Chatbot WhatsApp, dan
+          Kelola profil akun, notifikasi Email &amp; WhatsApp, Laporan Harian otomatis, Chatbot WhatsApp, dan
           pemasangan PWA.
         </p>
       </div>
@@ -298,7 +298,7 @@ export function SettingsPage() {
           <div>
             <h2 className="font-bold text-slate-900 flex items-center gap-2">
               <Bell className="w-4 h-4 text-emerald-600" />
-              Notifikasi Email, WhatsApp (Fonnte) &amp; Laporan Harian
+              Notifikasi Email, WhatsApp &amp; Laporan Harian
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Terima ringkasan harian kebun ke Email &amp; WhatsApp sekaligus aktifkan Chatbot AI langsung lewat chat
@@ -318,7 +318,7 @@ export function SettingsPage() {
               }`}
             >
               <MessageCircle className="w-3 h-3" />
-              {channels?.whatsapp_fonnte_configured ? 'WhatsApp Fonnte Terhubung' : 'Fonnte Belum Diisi'}
+              {channels?.whatsapp_fonnte_configured ? 'WhatsApp Terhubung' : 'WhatsApp Belum Aktif'}
             </span>
           </div>
         </div>
@@ -359,7 +359,7 @@ export function SettingsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             {[
               { key: 'email_enabled' as const, label: 'Aktifkan Notifikasi Email', desc: `Kirim ke ${auth?.user.email ?? 'email akun'}` },
-              { key: 'whatsapp_enabled' as const, label: 'Aktifkan Notifikasi WhatsApp (Fonnte)', desc: 'Kirim pesan WA ke nomor di atas' },
+              { key: 'whatsapp_enabled' as const, label: 'Aktifkan Notifikasi WhatsApp', desc: 'Kirim pesan WA ke nomor di atas' },
               { key: 'daily_report_enabled' as const, label: 'Laporan Harian Otomatis', desc: 'Ringkasan HST, sensor, otomasi & keuangan' },
               { key: 'whatsapp_chatbot_enabled' as const, label: 'Aktifkan Chatbot AI di WhatsApp', desc: 'Balas otomatis perintah LAPORAN, SENSOR, BIAYA & tanya AI' },
               { key: 'alert_mentoring_enabled' as const, label: 'Notifikasi Jadwal Pendampingan Ahli', desc: 'Konfirmasi otomatis saat jadwal disetujui' },
@@ -448,10 +448,10 @@ export function SettingsPage() {
             <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-4 space-y-2">
               <p className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                 <MessageCircle className="w-4 h-4 text-emerald-700" />
-                Integrasi Chatbot WhatsApp via Fonnte
+                Integrasi Chatbot AI WhatsApp
               </p>
               <p className="text-[11px] text-emerald-900">
-                Pasang URL Webhook berikut pada dashboard Fonnte (mendukung metode <strong>GET</strong> &amp;{' '}
+                Pasang URL Webhook berikut pada gateway WhatsApp (mendukung metode <strong>GET</strong> &amp;{' '}
                 <strong>POST</strong>, aktifkan <em>Autoread: On</em>):
               </p>
               <div className="flex items-center gap-1.5">
@@ -514,7 +514,7 @@ export function SettingsPage() {
                     onChange={(e) => setBotDeliverReal(e.target.checked)}
                     className="rounded border-emerald-400 text-emerald-600"
                   />
-                  <span>Kirim balasan sungguhan ke WhatsApp (via Fonnte)</span>
+                  <span>Kirim balasan sungguhan ke WhatsApp</span>
                 </label>
                 {botReply && (
                   <div className="rounded-xl bg-white border border-emerald-200 p-2.5 space-y-1.5">

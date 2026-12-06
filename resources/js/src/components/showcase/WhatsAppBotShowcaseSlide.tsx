@@ -111,7 +111,7 @@ export function WhatsAppBotShowcaseSlide({
           <div className="flex items-center gap-2 shrink-0">
             <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-xs font-bold">
               <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
-              Online 24/7 · Fonnte + Gemini AI
+              Online 24/7 · TERRA AI WhatsApp
             </span>
             {onClose && (
               <button

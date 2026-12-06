@@ -132,8 +132,8 @@ class NotificationChannelController extends Controller
             'message' => $log->status === 'sent'
                 ? 'Pesan uji coba berhasil dikirim.'
                 : ($log->status === 'skipped_unconfigured'
-                    ? 'Pengiriman dilewati karena konfigurasi Fonnte belum diisi di server.'
-                    : 'Pengiriman gagal. Periksa log respons provider (mis. Whitelist IP atau koneksi).'),
+                    ? 'Pengiriman dilewati karena konfigurasi gateway WhatsApp belum diisi di server.'
+                    : 'Pengiriman gagal. Periksa log respons layanan WhatsApp atau koneksi server.'),
             'data' => $log,
         ]);
     }
@@ -231,7 +231,7 @@ class NotificationChannelController extends Controller
 
         return response()->json([
             'message' => $deliver
-                ? 'Chatbot WhatsApp memproses pesan dan meneruskan balasan ke Fonnte.'
+                ? 'Chatbot WhatsApp memproses pesan dan mengirim balasan ke WhatsApp.'
                 : 'Simulasi balasan Chatbot WhatsApp berhasil diproses.',
             'data' => $result,
         ]);
