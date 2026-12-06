@@ -9,6 +9,7 @@ use App\Services\Notifications\FonnteWhatsAppService;
 use App\Services\Notifications\WhatsAppChatbotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -42,6 +43,7 @@ class NotificationChannelController extends Controller
                 ],
                 'daily_report_preview' => $this->reportService->composeDailyReportText($user),
                 'recent_logs' => $logs,
+                'recent_webhook_hits' => Cache::get('wa_webhook_recent_hits', []),
             ],
         ]);
     }
@@ -162,13 +164,26 @@ class NotificationChannelController extends Controller
         $payload = $this->extractWebhookPayload($request);
         $result = $this->chatbot->handleIncomingWebhook($payload, $request);
 
-        Log::info('Fonnte webhook processed', [
-            'content_type' => $request->header('Content-Type'),
+        $hitRecord = [
+            'received_at' => now()->toIso8601String(),
+            'content_type' => (string) $request->header('Content-Type', ''),
+            'raw_keys' => array_keys($payload),
+            'raw_sender' => mb_substr((string) ($payload['sender'] ?? $payload['pengirim'] ?? $payload['from'] ?? ''), 0, 60),
+            'raw_device' => mb_substr((string) ($payload['device'] ?? ''), 0, 40),
+            'raw_member' => mb_substr((string) ($payload['member'] ?? ''), 0, 60),
+            'message_preview' => mb_substr((string) ($payload['message'] ?? $payload['pesan'] ?? $payload['text'] ?? ''), 0, 80),
             'sender' => $result['sender'],
             'matched_user' => $result['matched_user'],
             'delivery_status' => $result['delivery_status'],
-            'has_reply' => $result['reply'] !== '',
-        ]);
+        ];
+        $recentHits = Cache::get('wa_webhook_recent_hits', []);
+        if (! is_array($recentHits)) {
+            $recentHits = [];
+        }
+        array_unshift($recentHits, $hitRecord);
+        Cache::put('wa_webhook_recent_hits', array_slice($recentHits, 0, 15), now()->addHours(24));
+
+        Log::info('WhatsApp webhook processed', $hitRecord);
 
         return response()->json([
             'status' => 'ok',

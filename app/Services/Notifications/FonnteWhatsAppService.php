@@ -55,8 +55,12 @@ class FonnteWhatsAppService
         string $eventType = 'general',
         ?User $user = null,
         ?string $farmId = null,
+        ?string $inboxId = null,
     ): NotificationLog {
-        $normalized = $this->normalizePhone($targetPhone) ?? $targetPhone;
+        $rawTarget = trim($targetPhone);
+        $isSpecialJid = str_ends_with(strtolower($rawTarget), '@lid')
+            || str_ends_with(strtolower($rawTarget), '@g.us');
+        $target = $isSpecialJid ? $rawTarget : ($this->normalizePhone($rawTarget) ?? $rawTarget);
 
         if (! $this->isConfigured()) {
             return NotificationLog::query()->create([
@@ -64,11 +68,24 @@ class FonnteWhatsAppService
                 'farm_id' => $farmId,
                 'channel' => 'whatsapp',
                 'event_type' => $eventType,
-                'recipient' => $normalized,
+                'recipient' => $target,
                 'message' => $message,
                 'status' => 'skipped_unconfigured',
                 'provider_response' => ['reason' => 'FONNTE_TOKEN belum diisi pada konfigurasi server (.env).'],
             ]);
+        }
+
+        $formPayload = [
+            'target' => $target,
+            'message' => $message,
+        ];
+
+        if (! $isSpecialJid) {
+            $formPayload['countryCode'] = '62';
+        }
+
+        if ($inboxId !== null && trim($inboxId) !== '') {
+            $formPayload['inboxid'] = trim($inboxId);
         }
 
         try {
@@ -77,11 +94,7 @@ class FonnteWhatsAppService
                     'Authorization' => (string) config('services.fonnte.token'),
                 ])
                 ->asForm()
-                ->post((string) config('services.fonnte.api_url', 'https://api.fonnte.com/send'), [
-                    'target' => $normalized,
-                    'message' => $message,
-                    'countryCode' => '62',
-                ]);
+                ->post((string) config('services.fonnte.api_url', 'https://api.fonnte.com/send'), $formPayload);
 
             $json = $response->json();
             $ok = $response->successful() && (($json['status'] ?? true) !== false);
@@ -91,7 +104,7 @@ class FonnteWhatsAppService
                 'farm_id' => $farmId,
                 'channel' => 'whatsapp',
                 'event_type' => $eventType,
-                'recipient' => $normalized,
+                'recipient' => $target,
                 'message' => $message,
                 'status' => $ok ? 'sent' : 'failed',
                 'provider_response' => is_array($json) ? $json : ['http_status' => $response->status(), 'body' => $response->body()],
@@ -103,7 +116,7 @@ class FonnteWhatsAppService
                 'farm_id' => $farmId,
                 'channel' => 'whatsapp',
                 'event_type' => $eventType,
-                'recipient' => $normalized,
+                'recipient' => $target,
                 'message' => $message,
                 'status' => 'failed',
                 'provider_response' => ['error' => $e->getMessage()],

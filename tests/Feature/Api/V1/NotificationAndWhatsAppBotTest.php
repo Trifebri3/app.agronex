@@ -297,4 +297,45 @@ class NotificationAndWhatsAppBotTest extends TestCase
         $this->assertSame('sent', $res->json('data.delivery_status'));
         $this->assertStringContainsString('LAPORAN', (string) $res->json('data.reply'));
     }
+
+    public function test_public_unregistered_users_with_bot_command_lid_and_same_member_are_served_openly(): void
+    {
+        config([
+            'services.fonnte.token' => 'fake-fonnte-test-token',
+            'services.fonnte.api_url' => 'https://api.fonnte.com/send',
+            'services.gemini.api_key' => 'fake-gemini-key',
+        ]);
+
+        Http::fake([
+            'api.fonnte.com/*' => Http::response(['status' => true, 'detail' => 'sent'], 200),
+        ]);
+
+        // 1. Pengguna publik tak terdaftar kirim `bot agronex` (tanpa slash) + `member` sama dengan `sender` (chat pribadi)
+        $res = $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '6289999888877',
+            'member' => '6289999888877@s.whatsapp.net',
+            'message' => 'bot agronex',
+            'inboxid' => 'inbox_pub_1',
+        ])->assertOk();
+
+        $this->assertSame('sent', $res->json('data.delivery_status'));
+        $this->assertTrue((bool) $res->json('data.is_demo_fallback'));
+
+        // 2. Pengirim memakai WhatsApp @lid JID tetap diteruskan utuh ke Fonnte beserta inboxid
+        $lidRes = $this->postJson('/api/webhook/fonnte', [
+            'device' => '628111111111',
+            'sender' => '183920192837412@lid',
+            'message' => '/bot agronex',
+            'inboxid' => 'inbox_lid_1',
+        ])->assertOk();
+
+        $this->assertSame('sent', $lidRes->json('data.delivery_status'));
+
+        Http::assertSent(static function ($request): bool {
+            return str_contains($request->url(), 'api.fonnte.com/send')
+                && ($request['target'] ?? null) === '183920192837412@lid'
+                && ($request['inboxid'] ?? null) === 'inbox_lid_1';
+        });
+    }
 }

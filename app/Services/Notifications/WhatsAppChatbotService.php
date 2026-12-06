@@ -41,12 +41,22 @@ class WhatsAppChatbotService
         $rawDevice = trim((string) ($payload['device'] ?? ''));
         $rawMember = trim((string) ($payload['member'] ?? ''));
         $message = trim((string) ($payload['message'] ?? $payload['pesan'] ?? $payload['text'] ?? ''));
-        $isGroup = filter_var($payload['isgroup'] ?? false, FILTER_VALIDATE_BOOLEAN)
-            || str_ends_with($rawSender, '@g.us')
-            || $rawMember !== '';
 
+        $isSpecialJid = str_ends_with(strtolower($rawSender), '@lid')
+            || str_ends_with(strtolower($rawSender), '@g.us');
         $sender = $this->whatsapp->normalizePhone($rawSender) ?? $rawSender;
+        $replyTarget = $isSpecialJid ? $rawSender : $sender;
         $device = $this->whatsapp->normalizePhone($rawDevice) ?? $rawDevice;
+
+        // Bedakan grup secara akurat: abaikan nilai kosong/'null'/'false'/'0' atau member yang sama dengan sender pada chat pribadi
+        $normalizedMember = $this->whatsapp->normalizePhone($rawMember);
+        $hasDistinctGroupMember = $rawMember !== ''
+            && ! in_array(strtolower($rawMember), ['null', 'false', '0', 'none', '-'], true)
+            && ($normalizedMember === null || $normalizedMember !== $sender);
+
+        $isGroup = filter_var($payload['isgroup'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || str_ends_with(strtolower($rawSender), '@g.us')
+            || $hasDistinctGroupMember;
 
         if ($sender === '' || $message === '' || $isGroup || ($device !== '' && $sender === $device)) {
             return [
@@ -58,7 +68,7 @@ class WhatsAppChatbotService
             ];
         }
 
-        // Deduplikasi retry webhook Fonnte berdasarkan inboxid agar tidak membalas ganda
+        // Deduplikasi retry webhook berdasarkan inboxid agar tidak membalas ganda
         $inboxId = trim((string) ($payload['inboxid'] ?? $payload['inbox_id'] ?? ''));
         if ($inboxId !== '') {
             if (! Cache::add("wa_bot_inbox:{$inboxId}", true, now()->addMinutes(5))) {
@@ -72,7 +82,7 @@ class WhatsAppChatbotService
             }
         }
 
-        $sessionKey = "wa_bot_session:{$sender}";
+        $sessionKey = "wa_bot_session:{$replyTarget}";
         $sessionData = Cache::get($sessionKey);
         $hasActiveSession = $sessionData === true || (is_array($sessionData) && ($sessionData['active'] ?? false) === true);
         $activeConversationId = is_array($sessionData) && is_string($sessionData['conversation_id'] ?? null)
@@ -82,7 +92,7 @@ class WhatsAppChatbotService
         $lower = strtolower($message);
 
         // 1. Perintah keluar / matikan sesi bot
-        if (in_array($lower, ['/stop', '/bot stop', '/bot off', '/keluar', '/selesai'], true)) {
+        if (in_array($lower, ['/stop', '/bot stop', '/bot off', '/keluar', '/selesai', 'stop bot'], true)) {
             if (! $hasActiveSession) {
                 return [
                     'sender' => $sender,
@@ -95,7 +105,9 @@ class WhatsAppChatbotService
 
             Cache::forget($sessionKey);
             $bye = "Sesi *Asisten AI APP AGRONEX* telah dihentikan.\nChat biasa Anda tidak akan dibalas otomatis oleh bot.\n\nKetik */bot agronex* kapan saja untuk mengaktifkan kembali.";
-            $status = $sendViaFonnte ? $this->whatsapp->send($sender, $bye, 'whatsapp_bot_reply')->status : 'simulated_only';
+            $status = $sendViaFonnte
+                ? $this->whatsapp->send($replyTarget, $bye, 'whatsapp_bot_reply', null, null, $inboxId !== '' ? $inboxId : null)->status
+                : 'simulated_only';
 
             return [
                 'sender' => $sender,
@@ -106,8 +118,8 @@ class WhatsAppChatbotService
             ];
         }
 
-        // 2. Wajib aktivasi dengan perintah `/bot agronex` (atau variasi slash eksplisit) / sudah dalam sesi aktif 30 menit
-        $isActivationCommand = (bool) preg_match('/^\/(?:bot[\s_]*agronex|agronex)(?:\s+(.*))?$/is', $message, $matches);
+        // 2. Aktivasi terbuka untuk siapa saja (publik maupun terdaftar) via `/bot agronex`, `bot agronex`, `/agronex`, dll.
+        $isActivationCommand = (bool) preg_match('/^(?:[\/!]?bot[\s_]*agronex|[\/!]agronex)(?:\s+(.*))?$/is', $message, $matches);
 
         if (! $isActivationCommand && ! $hasActiveSession) {
             return [
@@ -147,7 +159,7 @@ class WhatsAppChatbotService
             }
             $contextUser = $matchedUser;
         } else {
-            // Fallback ke akun showcase publik agar siapapun yang chat WA tetap langsung dilayani aktif
+            // Fallback terbuka ke akun showcase publik agar SIAPA SAJA (publik) yang pakai command langsung dilayani
             $contextUser = User::query()
                 ->whereIn('email', ['dummy1@agronex.id', 'demo@agronex.id'])
                 ->orderByRaw("CASE WHEN email = 'dummy1@agronex.id' THEN 0 ELSE 1 END")
@@ -172,7 +184,13 @@ class WhatsAppChatbotService
 
         $deliveryStatus = 'simulated_only';
         if ($sendViaFonnte) {
-            $log = $this->whatsapp->send($sender, $reply, 'whatsapp_bot_reply', $matchedUser);
+            $log = $this->whatsapp->send(
+                targetPhone: $replyTarget,
+                message: $reply,
+                eventType: 'whatsapp_bot_reply',
+                user: $matchedUser,
+                inboxId: $inboxId !== '' ? $inboxId : null,
+            );
             $deliveryStatus = $log->status;
         }
 
