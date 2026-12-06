@@ -17,6 +17,7 @@ import { apiRequest, ApiError } from '@/services/apiClient';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useToast } from '@/components/native/ToastProvider';
 import { NotificationDemoOverlay } from '@/components/showcase/NotificationDemoOverlay';
+import { WhatsAppBotShowcaseSlide } from '@/components/showcase/WhatsAppBotShowcaseSlide';
 
 interface NotificationPrefData {
   email_enabled: boolean;
@@ -85,6 +86,7 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demoPreviewOpen, setDemoPreviewOpen] = useState(false);
+  const [waSlideOpen, setWaSlideOpen] = useState(false);
   const [botPrompt, setBotPrompt] = useState('/bot agronex');
   const [botDeliverReal, setBotDeliverReal] = useState(false);
   const [botReply, setBotReply] = useState<{ reply: string; delivery_status: string } | null>(null);
@@ -416,6 +418,13 @@ export function SettingsPage() {
             </button>
             <button
               type="button"
+              onClick={() => setWaSlideOpen(true)}
+              className="tap-scale inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer hover:bg-emerald-800"
+            >
+              <Play className="w-3.5 h-3.5" /> Slide Demo Chatbot WA
+            </button>
+            <button
+              type="button"
               onClick={() => setDemoPreviewOpen(true)}
               className="tap-scale inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold cursor-pointer"
             >
@@ -609,6 +618,11 @@ export function SettingsPage() {
           </p>
         )}
       </section>
+
+      <WhatsAppBotShowcaseSlide
+        open={waSlideOpen}
+        onClose={() => setWaSlideOpen(false)}
+      />
 
       <NotificationDemoOverlay
         open={demoPreviewOpen}

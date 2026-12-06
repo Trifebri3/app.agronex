@@ -26,6 +26,7 @@ import { useAccessibility } from '@/app/AccessibilityContext';
 import { apiRequest, setStoredToken } from '@/services/apiClient';
 import { useToast } from '@/components/native/ToastProvider';
 import { NotificationDemoOverlay } from '@/components/showcase/NotificationDemoOverlay';
+import { WhatsAppBotShowcaseSlide } from '@/components/showcase/WhatsAppBotShowcaseSlide';
 import type { CropCycle, Farm } from '@/types/api';
 
 const IDLE_RESUME_SECONDS = 15;
@@ -48,6 +49,7 @@ interface ShowcaseScene {
   path: string;
   durationMs: number;
   showNotificationShowcase?: boolean;
+  showWhatsAppBotSlide?: boolean;
   steps: SceneStep[];
 }
 
@@ -154,7 +156,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
     return [
       {
         id: 'field-decision-quick',
-        label: 'FITUR UTAMA 1/3 · Panduan & Keputusan Cepat Kebun',
+        label: 'FITUR UTAMA 1/4 · Panduan & Keputusan Cepat Kebun',
         subtitle: 'Pilih tanaman & umur tanam → langsung keluar takaran gram pupuk, organik & regeneratif',
         path: '/field-decision',
         durationMs: 15000,
@@ -195,7 +197,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
       },
       {
         id: 'field-decision-soil',
-        label: 'FITUR UTAMA 2/3 · Cek Tanah 25 Titik (Soil Portable)',
+        label: 'FITUR UTAMA 2/4 · Cek Tanah 25 Titik (Soil Portable)',
         subtitle: 'Peta rekomendasi 5–25 titik ukur (T1–T25), deteksi titik bermasalah & solusi blok',
         path: '/field-decision',
         durationMs: 13000,
@@ -232,7 +234,7 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
       },
       {
         id: 'field-decision-water-env',
-        label: 'FITUR UTAMA 3/3 · Cek Air & Cek Cuaca Portable',
+        label: 'FITUR UTAMA 3/4 · Cek Air & Cek Cuaca Portable',
         subtitle: 'Pemetaan kualitas air siram, larutan nutrisi, suhu, kelembapan udara & cahaya',
         path: '/field-decision',
         durationMs: 11500,
@@ -258,6 +260,36 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
             caption: 'Semua hasil Cek Tanah, Air & Cuaca otomatis digabungkan ke Keputusan Hari Ini & Analisa Lengkap ACRE!',
             scrollTop: 260,
             fallbackPos: { xPct: 68, yPct: 62 },
+          },
+        ],
+      },
+      {
+        id: 'whatsapp-bot-showcase',
+        label: 'FITUR UTAMA 4/4 · Chatbot AI WhatsApp 24 Jam',
+        subtitle: 'Cukup ketik /bot agronex di WhatsApp → cek SENSOR, LAPORAN, BIAYA & tanya Asisten AI TERRA',
+        path: '/settings',
+        durationMs: 14500,
+        showWhatsAppBotSlide: true,
+        steps: [
+          {
+            delayMs: 700,
+            caption: 'FITUR UNGGULAN: Ketik "/bot agronex" di WhatsApp untuk mengaktifkan sesi Chatbot AI 30 menit!',
+            fallbackPos: { xPct: 28, yPct: 38 },
+          },
+          {
+            delayMs: 3900,
+            caption: 'Ketik "SENSOR" — data real-time SoilSense, Sensor Air 00101 & EnviroSense langsung dikirim ke WA!',
+            fallbackPos: { xPct: 48, yPct: 38 },
+          },
+          {
+            delayMs: 8200,
+            caption: 'Langsung tanya masalah tanaman & irigasi — Asisten AI TERRA menjawab berbasis data kebun + ingat konteks!',
+            fallbackPos: { xPct: 72, yPct: 58 },
+          },
+          {
+            delayMs: 12000,
+            caption: 'Ketik "/stop" kapan saja untuk mematikan sesi bot — chat pribadi & grup WhatsApp tetap aman!',
+            fallbackPos: { xPct: 48, yPct: 68 },
           },
         ],
       },
@@ -845,6 +877,13 @@ export function StayScreenProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+
+      {/* Slide Khusus Chatbot AI WhatsApp 24 Jam pada Auto Demo Stay Screen */}
+      <WhatsAppBotShowcaseSlide
+        open={Boolean(enabled && isPlaying && isAuthenticated && currentScene.showWhatsAppBotSlide)}
+        isStayScreenScene
+        onClose={togglePlayPause}
+      />
 
       {/* Animasi Simulasi Notifikasi WhatsApp + Chatbot WA + Email Laporan Harian saat Scene Stay Screen */}
       <NotificationDemoOverlay

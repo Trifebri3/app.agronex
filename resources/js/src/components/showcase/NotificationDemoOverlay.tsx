@@ -216,7 +216,7 @@ export function NotificationDemoOverlay({
                 {/* Fake WA Input Footer */}
                 <div className="bg-[#f0f2f5] px-2.5 py-2 border-t border-slate-200 flex items-center gap-2 text-[10px] text-slate-500">
                   <div className="flex-1 bg-white rounded-full px-3 py-1.5 border border-slate-200 truncate">
-                    Ketik LAPORAN, SENSOR, BIAYA, atau tanya AI...
+                    Ketik /bot agronex, lalu LAPORAN, SENSOR, atau tanya AI...
                   </div>
                   <span className="w-7 h-7 rounded-full bg-[#075e54] text-white flex items-center justify-center shrink-0">
                     <MessageCircle className="w-3.5 h-3.5" />
